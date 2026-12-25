@@ -5,7 +5,7 @@ import {createServer} from 'node:http'
 import worker from './worker.mjs'
 export function database(){
   const sql=new DatabaseSync(':memory:')
-  for(const file of ['migrations/001.sql','migrations/002.sql','demo.sql']) sql.exec(readFileSync(file,'utf8'))
+  for(const file of ['migrations/001.sql','migrations/002.sql','migrations/003.sql','demo.sql']) sql.exec(readFileSync(file,'utf8'))
   return {sql,prepare(q){
     const s=sql.prepare(q)
     let args=[]

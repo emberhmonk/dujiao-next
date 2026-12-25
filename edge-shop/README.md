@@ -43,8 +43,12 @@ pnpm db:local
 pnpm exec wrangler dev --config chion.toml --local --test-scheduled
 ```
 
-chion.toml 的全零 ID 仅供本地测试。远端 preview 使用独立的 chion-shop-preview D1 库。上线需先应用两份迁移，保留现有 Secrets，绑定实际的 DB。前台仅游客模式，单次一个规格一件，不启用实付或采购。原版 Go 站点构建不设置 VITE_CHION。
+chion.toml 的全零 ID 仅供本地测试。远端 preview 使用独立的 chion-shop-preview D1 库。上线需先应用全部迁移，保留现有 Secrets，绑定实际的 DB。前台仅游客模式，单次一个规格一件，不启用实付或采购。原版 Go 站点构建不设置 VITE_CHION。
 
 仅在 Worker Secrets 配置 MERCHANT_ID 和 SECRET。为兼容已有配置也识别 haiwhao.com 和 secret。每分钟检查一次，成功后间隔 10 分钟，失败间隔 3 分钟。supplier_status 记录连接状态及数量，不存余额。supplier_items 保存可售自动发货规格的私有快照。仅支持无需表单、库存充足的自动发货规格，最多 20 页每页 100 条。首次同步或失败时检查状态，抓取不完整不会覆盖旧快照。
 
 在 retail 表为需展示的 SKU 设定 sku、product_id 和人民币售价 price（分），须不低于拿货价。下次同步成功后生效。未配置售价不公开进价。测试 SKU 1、2 保留，暂不支持映射同号上游 SKU。超过 30 分钟未成功同步会隐藏上游商品。预览环境无已发布上游商品时展示本地演示数据。
+
+## 默认加价
+
+003.sql 将全局加价设为 25%，以人民币分为单位向上取整。retail_quotes 只提供内部报价，生成报价不会自动发布商品。经审核的商品可按 sku 和 product_id 选取对应报价，写入 retail 的 sku、product_id、price、follow_markup 四列。follow_markup 为 1 时每次上游同步自动调整，0 为手动固定价。售价更新在下一次完整同步后反映到商城，历史订单金额不变。已手动执行迁移的数据库请勿重复执行。
