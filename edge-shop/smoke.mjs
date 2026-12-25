@@ -16,3 +16,12 @@ assert.equal((await result.json()).data.amount,o.amount)
 const cron=await call('/cdn-cgi/local/scheduled?cron=*+*+*+*+*')
 assert.equal(cron.status,200)
 console.log('Local preview OK: assets, D1, order, access control, cron',await cron.text())
+for (const [route,view] of [
+ ['/','home'],['/products','catalog'],['/products/1','detail'],
+ ['/checkout/1','checkout'],['/orders','history'],['/orders/'+o.id,'order']
+]) {
+  const page=await call(route)
+  assert.equal(page.status,200)
+  assert.ok((await page.text()).includes('data-view="'+view+'"'))
+}
+assert.equal((await call('/products/999')).status,404)

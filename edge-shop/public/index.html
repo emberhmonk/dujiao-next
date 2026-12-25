@@ -1,57 +1,82 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chion</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f5ee;color:#173e38;font:16px system-ui}main{max-width:720px;margin:auto;padding:5vw 20px}header,article{display:flex;justify-content:space-between;align-items:center;gap:12px}header{font-size:26px;font-weight:750;border-bottom:1px solid #c9d2ca;padding-bottom:18px}select,button{font:inherit;font-size:14px;border:0;border-radius:24px;padding:10px 15px;background:#fff;color:inherit}h1{font-size:clamp(30px,5vw,48px);margin:44px 0 10px}article{padding:22px;background:white;border-radius:16px;margin:12px 0}button{background:#154a41;color:white;cursor:pointer}button:disabled{opacity:.5}small{display:block;margin-top:6px;color:#51726a}aside{background:#d6efbc;padding:22px;border-radius:16px;overflow-wrap:anywhere}output{display:block;font-size:28px;font-weight:bold;margin:8px 0}time{float:right;font-size:18px;font-variant-numeric:tabular-nums}p{line-height:1.6}
+*{box-sizing:border-box}body{margin:0;background:#f7f8fa;color:#16213c;font:16px/1.6 system-ui,sans-serif}header{background:white;border-bottom:1px solid #e5e8ee}nav,main,footer{max-width:1040px;margin:auto;padding:0 22px}nav,.row{display:flex;align-items:center;gap:18px}nav{min-height:76px;font-size:14px}a{color:inherit;text-decoration:none}nav a:hover,.active,.link{color:#5244cf}nav b{font-size:26px;letter-spacing:-1.5px;margin-right:auto}nav b:before{content:'◈';color:#6351de;margin-right:7px}select{background:none;border:0;color:#555b74}main{min-height:68vh;padding-top:30px}footer{padding-block:32px;color:#647087;font-size:13px}h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,44px);line-height:1.25;letter-spacing:-.04em}h2{font-size:21px}p{margin:10px 0;color:#606d83}small{color:#697187}section,.card{background:white;border-radius:20px;border:1px solid #e5e8ee;padding:24px;display:block}section{margin-top:18px}article{position:relative;overflow:hidden;border-radius:24px;padding:40px;color:white;background:linear-gradient(125deg,#201946,#5143bf)}article p{color:#e0defb;max-width:65%}article:before,article:after{content:"";position:absolute;right:4%;top:15%;width:25%;aspect-ratio:1.55;border-radius:16px;background:repeating-radial-gradient(circle at 20% 100%,transparent 0 9px,#ffffff55 10px 11px),linear-gradient(140deg,#a89afb,#7351ee);transform:rotate(14deg);box-shadow:0 19px 42px #0a0b533d}article:after{right:10%;top:32%;transform:rotate(-12deg);background:repeating-radial-gradient(circle at 95% 20%,transparent 0 9px,#ffffff88 10px 11px),linear-gradient(140deg,#c2f7fc,#8793ff)}button,.btn,input{font:inherit;padding:11px 19px;border:0;border-radius:11px}button,.btn{display:inline-block;cursor:pointer;background:#5344d4;color:white;font-weight:600;font-size:15px}article .btn{background:white;color:#32268e;margin-top:14px}button:disabled{opacity:.55}input{background:white;border:1px solid #dce0e8;width:100%;margin:18px 0}.row{justify-content:space-between;margin:22px 0;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card:hover{border-color:#9187e9;box-shadow:0 8px 22px #25215a09}.art{display:grid;place-items:center;background:linear-gradient(140deg,#e0e8ff,#c2c5ff);height:145px;border-radius:14px;margin-bottom:20px}.art i{display:block;width:72px;height:82px;border-radius:8px;background:repeating-linear-gradient(0deg,#f9faff 0 10px,#d3d7fb 10px 11px);border-left:9px solid #5142cb;box-shadow:6px 7px #858ce0;transform:rotate(-13deg)}.a2{background:linear-gradient(140deg,#ffeacc,#ffcdc4)}.a2 i{width:70px;height:70px;border:0;border-radius:50%;background:#ff7551;box-shadow:25px 0 #fdaf58,-14px 20px #975ecb;transform:rotate(25deg)}strong{font-size:22px;color:#4736c0}.badge{font-size:13px;background:#fff1d9;color:#925200;padding:5px 10px;border-radius:7px}.card .row{margin:12px 0 0}.narrow{max-width:640px;margin:18px auto;overflow-wrap:anywhere}time{font-size:26px;font-variant-numeric:tabular-nums}hr{border:0;border-top:1px solid #eee;margin:20px 0}
+@media(max-width:620px){nav{gap:12px;flex-wrap:wrap;padding-block:14px}nav b{font-size:21px}nav,main,footer{padding-inline:15px}nav a{font-size:13px}article{padding:23px}article:after,article:before{top:52%}article:after{top:60%}article p{max-width:100%}.grid{grid-template-columns:1fr}.art{height:118px}section,.card{padding:17px}.row{gap:8px}select{max-width:54px}}
 </style>
-<main><header>chion.cc<select id="lang" aria-label="Language"><option>简体中文</option><option>繁體中文</option><option>English</option></select></header>
-<h1></h1><p></p><section></section><aside hidden aria-live="polite"><time></time><strong></strong><output></output><small></small></aside></main>
+<body data-view=""><header><nav><b><a href="/">chion.cc</a></b><a href="/products"></a><a href="/orders"></a><select aria-label="Language"><option>简中</option><option>繁中</option><option>EN</option></select></nav></header>
+<main>…</main><footer></footer>
 <script type="module">
-const labels=[
- ['数字卡商城','演示环境 · 仅模拟订单，请勿转账','模拟下单','模拟应付','订单已过期','暂时无法处理，请稍后重试','云端笔记 · 月卡','设计素材库 · 季卡'],
- ['數位卡商城','示範環境 · 僅模擬訂單，請勿轉帳','模擬下單','模擬應付','訂單已過期','暫時無法處理，請稍後重試','雲端筆記 · 月卡','設計素材庫 · 季卡'],
- ['Digital cards','Preview only · Do not send funds','Try order','Demo total','Order expired','Please try again later','Cloud notes · Monthly','Design library · Quarterly']
+const words=[
+'全部商品|我的订单|测试商城 · 请勿转账|数字卡商城|选择商品，体验从下单到查询的完整流程。|浏览商品|精选商品|云端笔记 · 月卡|设计素材库 · 季卡|30 天云端笔记会员体验，支持多端同步。|90 天设计素材会员体验，包含插画和图标资源。|库存|查看详情|搜索商品|暂无匹配商品|返回商品列表|立即下单|确认订单|数量|商品金额|模拟结算|按固定汇率换算，另加 0.010 至 0.300 USDT 随机尾数。|创建模拟订单|订单详情|模拟应付|剩余时间|已过期|当前浏览器暂无订单|只显示此浏览器保存的最近 20 笔订单。|订单号|无法读取订单，请使用下单时的浏览器。|暂时无法处理，请稍后重试|返回首页|此处不收款，也不会实际发货。|重新下单|查询订单号|清除本机记录|确认清除？清除后将无法再查看这些测试订单。',
+'全部商品|我的訂單|測試商城 · 請勿轉帳|數位卡商城|選擇商品，體驗從下單到查詢的完整流程。|瀏覽商品|精選商品|雲端筆記 · 月卡|設計素材庫 · 季卡|30 天雲端筆記會員體驗，支援多端同步。|90 天設計素材會員體驗，包含插畫和圖示資源。|庫存|查看詳情|搜尋商品|暫無符合商品|返回商品列表|立即下單|確認訂單|數量|商品金額|模擬結帳|依固定匯率換算，另加 0.010 至 0.300 USDT 隨機尾數。|建立模擬訂單|訂單詳情|模擬應付|剩餘時間|已過期|目前瀏覽器暫無訂單|只顯示此瀏覽器保存的最近 20 筆訂單。|訂單編號|無法讀取訂單，請使用下單時的瀏覽器。|暫時無法處理，請稍後重試|返回首頁|此處不收款，也不會實際出貨。|重新下單|查詢訂單編號|清除本機紀錄|確認清除？清除後將無法再查看這些測試訂單。',
+'Products|Orders|Demo · Do not transfer funds|Digital cards|Explore the catalog and try checkout.|Browse|Featured|Cloud notes · Monthly|Design library · Quarterly|30 days of cloud notes with cross-device sync.|90 days of design resources including icons and illustrations.|In stock|Details|Search products|No results|All products|Order now|Review order|Quantity|Subtotal|Demo checkout|Fixed rate plus a random 0.010 to 0.300 USDT offset.|Create demo order|Order details|Demo total|Time left|Expired|No orders on this browser|Only the latest 20 orders on this browser are saved.|Order ID|Use the original browser to access this order.|Please try again later|Home|No real payments or delivery.|Order again|Search order ID|Clear local history|Clear access to these demo orders?'
 ]
-const $=s=>document.querySelector(s),lang=$('select')
-let items=[],order,paused=false
-const t=i=>labels[lang.selectedIndex][i]
-function tick(){
- if(!order)return
- const n=Math.max(0,Math.ceil((order.expires-Date.now())/1000))
- $('aside').hidden=false
- $('strong').textContent=t(n?3:4)
- $('time').textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
- $('output').textContent=n?order.amount+' USDT':''
- $('aside small').textContent=order.id
+const $=s=>document.querySelector(s),main=$('main'),lang=$('select'),view=document.body.dataset.view,id=location.pathname.split('/').pop()
+const key='chion.preview.v1'
+const historyList=()=>JSON.parse(localStorage.getItem(key)||'[]').filter(o=>/^[a-f0-9-]{36}$/.test(o.id)&&[1,2].includes(o.sku))
+lang.selectedIndex=Number(localStorage.getItem('language')||0)
+lang.onchange=()=>{localStorage.setItem('language',lang.selectedIndex);location.reload()}
+const t=words[lang.selectedIndex].split('|')
+document.documentElement.lang=['zh-CN','zh-TW','en-US'][lang.selectedIndex]
+$('nav a[href="/products"]').textContent=t[0]
+$('nav a[href="/orders"]').textContent=t[1]
+$('footer').textContent='chion.cc  /  '+t[2]
+const art=n=>'<div class="art a'+n+'"><i></i></div>'
+const link=(path,label,cls='link')=>'<a class="'+cls+'" href="'+path+'">'+label+'</a>'
+const row=(a,b)=>'<div class="row"><span>'+a+'</span><b>'+b+'</b></div>'
+const badge='<span class="badge">'+t[2]+'</span>'
+const api=async(url,opts)=>{const r=await fetch(url,opts);if(!r.ok)throw Error();return (await r.json()).data}
+const orders='/api/v1/preview/orders'
+function search(label,items,render){
+ const update=()=>{$('.grid').innerHTML=items.filter(x=>x.search.includes($('input').value.trim().toLowerCase())).map(render).join('')||'<p>'+t[14]+'</p>'}
+ $('input').placeholder=label
+ $('input').oninput=update
+ update()
 }
-function render(){
- document.documentElement.lang=['zh-CN','zh-TW','en-US'][lang.selectedIndex]
- $('h1').textContent=t(0)
- $('p').textContent=t(1)
- $('section').replaceChildren()
- for(const item of items){
-  const row=document.createElement('article'),label=document.createElement('div'),price=document.createElement('small'),btn=document.createElement('button')
-  label.textContent=t(5+item.id)||item.title['zh-CN']
-  price.textContent='¥ '+item.price_amount
-  label.append(price)
-  btn.textContent=t(2)
-  btn.onclick=async()=>{
-   if(paused)return
-   paused=true
-   btn.disabled=true
-   try{
-    const r=await fetch('/api/v1/preview/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sku:item.id})})
-    if(!r.ok)throw Error()
-    order=(await r.json()).data
-    tick()
-   }catch{$('p').textContent=t(5)}finally{paused=false;btn.disabled=false}
+async function show(){
+ if(view==='history'){
+  const list=historyList()
+  main.innerHTML='<h1>'+t[1]+'</h1><p>'+t[28]+'</p>'+(list.length?'<input type="search"><div class="grid"></div><br><button>'+t[36]+'</button>':'<section>'+t[27]+' · '+link('/products',t[5])+'</section>')
+  if(list.length){
+   search(t[35],list.map(o=>({...o,search:o.id})),o=>link('/orders/'+o.id,'<h2>'+t[6+o.sku]+'</h2><small style="overflow-wrap:anywhere">'+o.id+'</small>'+row(Number(o.amount).toFixed(3)+' USDT',Date.now()>=o.expires?t[26]:t[12]),'card'))
+   $('button').onclick=()=>{if(confirm(t[37])){localStorage.removeItem(key);location.reload()}}
   }
-  row.append(label,btn)
-  $('section').append(row)
+  return
  }
- tick()
+ if(view==='order'){
+  const saved=historyList().find(o=>o.id===id)
+  if(!saved)throw Error()
+  const o=await api(orders+'/'+id,{headers:{Authorization:'Bearer '+saved.token}})
+  main.innerHTML='<div class="narrow">'+link('/orders','← '+t[1])+'<section>'+badge+'<h2>'+t[23]+'</h2><p>'+t[6+o.sku]+'</p>'+row(t[24],'<strong>'+o.amount+' USDT</strong>')+row(t[25],'<time></time>')+'<hr><small>'+t[29]+'<br>'+id+'</small><p>'+t[33]+'</p>'+link('/products/'+o.sku,t[34])+'</section></div>'
+  function tick(){const n=Math.max(0,Math.ceil((o.expires-Date.now())/1000));$('time').textContent=n&&o.state==='pending'?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):t[26]}
+  tick();setInterval(tick,1000);return
+ }
+ const list=await api('/api/v1/public/products')
+ const card=p=>link('/products/'+p.id,art(p.id)+'<h2>'+t[6+p.id]+'</h2><small>'+t[11]+' '+p.stock_quantity+'</small>'+row('<strong>¥ '+p.price_amount+'</strong>',t[12]+' →'),'card')
+ if(view==='home'){
+  main.innerHTML='<article>'+badge+'<h1>'+t[3]+'</h1><p>'+t[4]+'</p>'+link('/products',t[5]+' →','btn')+'</article>'+row('<h2>'+t[6]+'</h2>',link('/products',t[0]+' →'))+'<div class="grid">'+list.map(card).join('')+'</div>';return
+ }
+ if(view==='catalog'){
+  main.innerHTML='<h1>'+t[0]+'</h1><input type="search"><div class="grid"></div>'
+  search(t[13],list.map(p=>({...p,search:t[6+p.id].toLowerCase()})),card);return
+ }
+ const p=list.find(x=>String(x.id)===id)
+ if(!p)throw Error()
+ const title=t[6+p.id]
+ if(view==='detail'){
+  main.innerHTML='<div class="narrow">'+link('/products','← '+t[15])+'<section>'+art(p.id)+badge+'<h2>'+title+'</h2><p>'+t[8+p.id]+'</p>'+row(t[11],p.stock_quantity)+row('<strong>¥ '+p.price_amount+'</strong>',link('/checkout/'+id,t[16],'btn'))+'</section></div>';return
+ }
+ main.innerHTML='<div class="narrow">'+link('/products/'+id,'← '+title)+'<section>'+badge+'<h2>'+t[17]+'</h2>'+row(title,t[18]+' × 1')+row(t[19],'¥ '+p.price_amount)+'<hr>'+row(t[20],'TRC20 · USDT')+'<p>'+t[21]+'</p><p>'+t[33]+'</p><button>'+t[22]+'</button><div role="alert"></div></section></div>'
+ $('button').onclick=async()=>{
+  $('button').disabled=true
+  try{
+   const list=historyList()
+   const o=await api(orders,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sku:p.id})})
+   localStorage.setItem(key,JSON.stringify([{...o,sku:p.id},...list].slice(0,20)))
+   location.replace('/orders/'+o.id)
+  }catch{$('[role=alert]').textContent=t[31];$('button').disabled=false}
+ }
 }
-lang.onchange=render
-render()
-try{items=(await (await fetch('/api/v1/public/products')).json()).data;render()}catch{$('p').textContent=t(5)}
-setInterval(tick,1000)
-</script></html>
+show().catch(()=>{main.innerHTML='<section>'+t[view==='order'?30:31]+' · '+link('/',t[32])+'</section>'})
+</script></body></html>

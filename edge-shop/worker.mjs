@@ -75,10 +75,10 @@ async function route(req,env){
   if(path.startsWith('/api/v1/preview/orders/')&&req.method==='GET'){
     const key=req.headers.get('authorization')||''
     if(!key.startsWith('Bearer ')) return json(null,404)
-    const o=await db.prepare('SELECT state,expires,milli,delivery FROM orders WHERE id=? AND access_hash=?')
+    const o=await db.prepare('SELECT sku,state,expires,milli,delivery FROM orders WHERE id=? AND access_hash=?')
       .bind(path.split('/').pop(),hash(key.slice(7))).first()
     if(!o) return json(null,404)
-    return json({state:o.state==='pending'&&Date.now()>=o.expires?'expired':o.state,expires:o.expires,
+    return json({sku:o.sku,state:o.state==='pending'&&Date.now()>=o.expires?'expired':o.state,expires:o.expires,
       amount:fmt(o.milli),delivery:o.state==='delivered'?o.delivery:null})
   }
   return json(null,404)
