@@ -61,3 +61,24 @@ test('health checks both D1 tables without exposing orders',async()=>{
  const res=await worker.fetch(new Request('https://demo.test/api/health'),{DB:database()})
  assert.deepEqual(await res.json(),{ok:true,mode:'preview'})
 })
+test('scheduled import only reads the supplier and never publishes wholesale prices',async t=>{
+ const db=database()
+ let calls=0
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+   calls++
+   assert.equal(opts.method,'GET')
+   assert.equal(url,'https://haiwhao.com/api/v1/upstream/products?page=1&page_size=20')
+   return Response.json({ok:true,total:1,page:1,items:[{is_active:true,fulfillment_type:'auto',
+    title:{'zh-CN':'Hidden SKU'},skus:[{id:300,price_amount:'8.88',is_active:true,stock_status:'in_stock',stock_quantity:28}]}]})
+ })
+ const env={DB:db,MERCHANT_ID:'test',SECRET:'test'}
+ await worker.scheduled({scheduledTime:60000},env)
+ await worker.scheduled({scheduledTime:600000},{DB:db})
+ assert.equal(calls,0)
+ await worker.scheduled({scheduledTime:600000},env)
+ assert.equal(calls,1)
+ assert.equal(db.sql.prepare('SELECT cents FROM products WHERE sku=300').get().cents,888)
+ assert.equal(await reserve(db,300,670),null)
+ const catalog=await worker.fetch(new Request('https://example.test/api/v1/public/products'),env)
+ assert.doesNotMatch(await catalog.text(),/Hidden SKU/)
+})

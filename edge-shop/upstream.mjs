@@ -38,7 +38,7 @@ export async function sync(db,api){
       if(!p.is_active||p.fulfillment_type!=='auto'||Object.keys(p.manual_form_schema||{}).length) continue
       for(const s of p.skus){
         if(!s.is_active||!['in_stock','low_stock'].includes(s.stock_status)||!(s.stock_quantity>0)) continue
-        if(!Number.isSafeInteger(s.id)||rows.has(s.id)) throw Error('Invalid SKU')
+        if(!Number.isSafeInteger(s.id)||s.id<=2||rows.has(s.id)) throw Error('Invalid SKU')
         const title=[p.title['zh-CN']||p.slug,...Object.values(s.spec_values||{})].join(' · ')
         rows.set(s.id,db.prepare(`INSERT INTO products(sku,title,cents,stock,source) VALUES(?,?,?,?,'api')
           ON CONFLICT(sku) DO UPDATE SET title=excluded.title,cents=excluded.cents,

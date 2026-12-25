@@ -1,6 +1,6 @@
 import {expire,health} from './lifecycle.mjs'
 import {createHash} from 'node:crypto'
-import {cents,purchase} from './upstream.mjs'
+import {cents,purchase,client,sync} from './upstream.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 const json=(data,status=200,extra={})=>Response.json({status_code:status===200?0:status,msg:status===200?'ok':'请求未完成',data,...extra},
   {status,headers:{'cache-control':'no-store'}})
@@ -42,6 +42,10 @@ export async function fulfill(db,api,order){
 export default {
   async scheduled(event,env){
     await expire(env.DB,event.scheduledTime)
+    // Keep imported wholesale prices private. No orders from the preview.
+    if(env.MERCHANT_ID && env.SECRET && Math.floor(event.scheduledTime/60000)%10===0){
+      await sync(env.DB,client(env))
+    }
   },
   async fetch(req,env){
     try {

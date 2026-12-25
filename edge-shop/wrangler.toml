@@ -1,14 +1,12 @@
-name = "dujiao-shop-preview"
-main = "worker.mjs"
+name = "preview"
+main = "preview.mjs"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
-[assets]
-directory = "./public"
 [vars]
 RATE = "6.70"
 [[d1_databases]]
 binding = "DB"
-database_name = "shop-preview"
+database_name = "chion-shop-preview"
 database_id = "00000000-0000-0000-0000-000000000000"
 
 [triggers]
