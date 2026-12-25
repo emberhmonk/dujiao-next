@@ -101,6 +101,8 @@ export const warmupCommonRoutes = () => {
     window.addEventListener('load', startWarmup, { once: true })
 }
 
+const edge = import.meta.env.VITE_CHION === 'true'
+const guestFlow = () => import('../views/CloudOrders.vue')
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     async scrollBehavior(to, from, savedPosition) {
@@ -122,6 +124,10 @@ const router = createRouter({
         return { top: 0 }
     },
     routes: [
+        ...(edge ? [
+            { path: '/orders', redirect: '/guest/orders' },
+            { path: '/checkout/:id', redirect: '/products' },
+        ] : []),
         ...(import.meta.env.VITE_EDGE_PREVIEW === 'true' ? [{
             path: '/edge-preview',
             name: 'edge-preview',
@@ -165,7 +171,7 @@ const router = createRouter({
         {
             path: '/checkout',
             name: 'checkout',
-            component: templateView('Checkout', checkoutViewLoader),
+            component: edge ? guestFlow : templateView('Checkout', checkoutViewLoader),
         },
         {
             path: '/pay',
@@ -255,7 +261,8 @@ const router = createRouter({
             path: '/orders/:order_no',
             name: 'order-detail',
             component: templateView('OrderDetail', () => import('../views/OrderDetail.vue')),
-            meta: { requiresUserAuth: true }
+            meta: { requiresUserAuth: !edge },
+            beforeEnter: () => edge ? '/guest/orders' : true
         },
         {
             path: '/recharge-orders/:recharge_no',
@@ -266,12 +273,12 @@ const router = createRouter({
         {
             path: '/guest/orders',
             name: 'guest-orders',
-            component: templateView('GuestOrders', () => import('../views/GuestOrders.vue')),
+            component: edge ? guestFlow : templateView('GuestOrders', () => import('../views/GuestOrders.vue')),
         },
         {
             path: '/guest/orders/:order_no',
             name: 'guest-order-detail',
-            component: templateView('GuestOrderDetail', () => import('../views/GuestOrderDetail.vue')),
+            component: edge ? guestFlow : templateView('GuestOrderDetail', () => import('../views/GuestOrderDetail.vue')),
         },
         {
             path: '/blog',

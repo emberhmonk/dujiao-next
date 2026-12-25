@@ -61,24 +61,37 @@ test('health checks both D1 tables without exposing orders',async()=>{
  const res=await worker.fetch(new Request('https://demo.test/api/health'),{DB:database()})
  assert.deepEqual(await res.json(),{ok:true,mode:'preview'})
 })
-test('scheduled import only reads the supplier and never publishes wholesale prices',async t=>{
- const db=database()
- let calls=0
+test('supplier reads are private, atomic and require an approved retail price',async t=>{
+ const db=database(),env={DB:db,'haiwhao.com':'123',secret:'test'}
+ let broken=false
+ const calls=[]
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
-   calls++
+   calls.push(url)
+   if(url.endsWith('/ping'))return Response.json({ok:true,user_id:123,currency:'CNY'})
+   if(url.endsWith('/categories'))return Response.json({ok:true,categories:[{id:5,name:{'zh-CN':'软件'}}]})
    assert.equal(opts.method,'GET')
-   assert.equal(url,'https://haiwhao.com/api/v1/upstream/products?page=1&page_size=20')
-   return Response.json({ok:true,total:1,page:1,items:[{is_active:true,fulfillment_type:'auto',
+   assert.equal(url,'https://haiwhao.com/api/v1/upstream/products?page=1&page_size=100')
+   if(broken)throw Error()
+   return Response.json({ok:true,total:1,page:1,items:[{id:50,category_id:5,is_active:true,fulfillment_type:'auto',
     title:{'zh-CN':'Hidden SKU'},skus:[{id:300,price_amount:'8.88',is_active:true,stock_status:'in_stock',stock_quantity:28}]}]})
  })
- const env={DB:db,MERCHANT_ID:'test',SECRET:'test'}
- await worker.scheduled({scheduledTime:60000},env)
- await worker.scheduled({scheduledTime:600000},{DB:db})
- assert.equal(calls,0)
- await worker.scheduled({scheduledTime:600000},env)
- assert.equal(calls,1)
- assert.equal(db.sql.prepare('SELECT cents FROM products WHERE sku=300').get().cents,888)
+ const now=Date.now()
+ await worker.scheduled({scheduledTime:now},{DB:db})
+ assert.equal(calls.length,0)
+ await worker.scheduled({scheduledTime:now},env)
+ assert.equal(calls.length,3)
+ assert.equal(db.sql.prepare('SELECT cost FROM supplier_items WHERE sku=300').get().cost,888)
+ const list=async()=> (await worker.fetch(new Request('https://example.test/api/v1/public/products'),env)).text()
+ assert.doesNotMatch(await list(),/Hidden SKU/)
  assert.equal(await reserve(db,300,670),null)
- const catalog=await worker.fetch(new Request('https://example.test/api/v1/public/products'),env)
- assert.doesNotMatch(await catalog.text(),/Hidden SKU/)
+ db.sql.exec('INSERT INTO retail VALUES(300,50,950)')
+ await worker.scheduled({scheduledTime:now+600000},env)
+ assert.match(await list(),/Hidden SKU/)
+ assert.doesNotMatch(await list(),/8\.88/)
+ assert.equal(await reserve(db,300,670,now,'8.88'),null)
+ assert.ok(await reserve(db,300,670,now,'9.50'))
+ broken=true
+ await worker.scheduled({scheduledTime:now+1200000},env)
+ assert.match(await list(),/Hidden SKU/)
+ assert.ok(calls.every(url=>!url.includes('orders')))
 })

@@ -1,13 +1,15 @@
+import {refresh} from './supplier.mjs'
+import {catalog} from './catalog.mjs'
 import {expire,health} from './lifecycle.mjs'
 import {createHash} from 'node:crypto'
-import {cents,purchase,client,sync} from './upstream.mjs'
+import {cents,purchase} from './upstream.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 const json=(data,status=200,extra={})=>Response.json({status_code:status===200?0:status,msg:status===200?'ok':'请求未完成',data,...extra},
   {status,headers:{'cache-control':'no-store'}})
 const fmt=m=>(m/1000).toFixed(3)
-export async function reserve(db,sku,rate,now=Date.now()){
-  const product=await db.prepare("SELECT * FROM products WHERE active=1 AND stock>0 AND sku=? AND source='demo'").bind(sku).first()
-  if(!product||rate<=0) return null
+export async function reserve(db,sku,rate,now=Date.now(),expectedPrice){
+  const product=await db.prepare("SELECT * FROM products WHERE active=1 AND stock>0 AND sku=? AND (source='demo' OR (source='api' AND EXISTS (SELECT 1 FROM retail r JOIN supplier_items s ON s.sku=r.sku AND s.product_id=r.product_id WHERE r.sku=products.sku AND r.price=products.cents AND r.price>=s.cost) AND EXISTS (SELECT 1 FROM supplier_status WHERE synced>unixepoch()*1000-1800000)))").bind(sku).first()
+  if(!product||rate<=0||(expectedPrice!==undefined&&Number(expectedPrice)!==product.cents/100)) return null
   const base=Math.ceil(product.cents*1000/rate)
   const id=crypto.randomUUID(), token=crypto.randomUUID(), expires=now+300000
   // A unique index covers even expired orders. Never recycle an ambiguous value.
@@ -42,10 +44,7 @@ export async function fulfill(db,api,order){
 export default {
   async scheduled(event,env){
     await expire(env.DB,event.scheduledTime)
-    // Keep imported wholesale prices private. No orders from the preview.
-    if(env.MERCHANT_ID && env.SECRET && Math.floor(event.scheduledTime/60000)%10===0){
-      await sync(env.DB,client(env))
-    }
+    await refresh(env,event.scheduledTime)
   },
   async fetch(req,env){
     try {
@@ -60,16 +59,12 @@ export default {
 
 async function route(req,env){
   const url=new URL(req.url), path=url.pathname, db=env.DB
-  if(path==='/api/v1/public/products'&&req.method==='GET'){
-    const {results}=await db.prepare("SELECT sku,title,cents,stock FROM products WHERE active=1 AND stock>0 AND source='demo'").all()
-    return json(results.map(p=>({id:p.sku,title:{'zh-CN':p.title},price_amount:(p.cents/100).toFixed(2),stock_quantity:p.stock})),200,
-      {pagination:{page:1,page_size:20,total:results.length,total_page:1}})
-  }
+  if(path.startsWith('/api/v1/public/')&&req.method==='GET')return catalog(url,env,json)
   if(path==='/api/v1/preview/orders'&&req.method==='POST'){
     if(req.headers.get('content-type')!=='application/json') return json(null,415)
     const body=await req.json().catch(()=>null)
     if(!Number.isSafeInteger(body?.sku)) return json(null,400)
-    const order=await reserve(db,body.sku,cents(env.RATE))
+    const order=await reserve(db,body.sku,cents(env.RATE),Date.now(),body.expectedPrice)
     return json(order,order?200:409)
   }
   if(path.startsWith('/api/v1/preview/orders/')&&req.method==='GET'){

@@ -57,7 +57,7 @@
             {{ t('navbar.guestOrders') }}
           </router-link>
         </Button>
-        <Button v-if="!userAuthStore.isAuthenticated" as-child variant="ghost" size="sm"
+        <Button v-if="!edge && !userAuthStore.isAuthenticated" as-child variant="ghost" size="sm"
           class="hidden lg:inline-flex gap-1.5 text-muted-foreground whitespace-nowrap">
           <router-link to="/auth/login">
             <LogIn class="w-4 h-4 shrink-0 opacity-70" />
@@ -204,6 +204,7 @@
 </template>
 
 <script setup lang="ts">
+const edge = import.meta.env.VITE_CHION === "true"
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'

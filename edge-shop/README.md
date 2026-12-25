@@ -27,8 +27,24 @@ pnpm dev
 
 wrangler.toml 内全零的数据库 ID 仅供本地测试。未配置远端数据库，禁止直接用于收款。
 
-## 托管预览
+## Chion Vue 商城
 
-线上测试 Worker 名为 preview。在线绑定的 DB 指向 chion-shop-preview，仓库中的数据库 ID 仅供本地开发。重新发布前请使用独立的本地配置填入测试库 ID，勿直接覆盖线上绑定。
+线上使用原版 Vue 用户端的 Chion 构建。默认 wrangler.toml 仅用于旧版模拟测试。以下命令从仓库根目录开始，使用 pnpm 10.34.3 和 Node 24。
 
-测试页只读演示商品，模拟订单不提供收款地址。定时任务每分钟执行一次，配置 MERCHANT_ID 和 SECRET 两个 Worker Secrets 后，每十分钟尝试从上游只读同步一次。不要将值填入仓库或普通变量。同步结果仅在 D1 内可见，未定零售价前不对外展示。仅处理自动发货、无需填表的有货规格。测试 SKU 1 和 2 已保留，若上游有同号规格，导入会中止以保护原数据。目录上限为 20 页，超限应另行分页改造。
+```sh
+cd frontend/user
+pnpm install --frozen-lockfile
+pnpm run test
+VITE_CHION=true pnpm run build
+cd ../../edge-shop
+pnpm install --frozen-lockfile
+pnpm test
+pnpm db:local
+pnpm exec wrangler dev --config chion.toml --local --test-scheduled
+```
+
+chion.toml 的全零 ID 仅供本地测试。远端 preview 使用独立的 chion-shop-preview D1 库。上线需先应用两份迁移，保留现有 Secrets，绑定实际的 DB。前台仅游客模式，单次一个规格一件，不启用实付或采购。原版 Go 站点构建不设置 VITE_CHION。
+
+仅在 Worker Secrets 配置 MERCHANT_ID 和 SECRET。为兼容已有配置也识别 haiwhao.com 和 secret。每分钟检查一次，成功后间隔 10 分钟，失败间隔 3 分钟。supplier_status 记录连接状态及数量，不存余额。supplier_items 保存可售自动发货规格的私有快照。仅支持无需表单、库存充足的自动发货规格，最多 20 页每页 100 条。首次同步或失败时检查状态，抓取不完整不会覆盖旧快照。
+
+在 retail 表为需展示的 SKU 设定 sku、product_id 和人民币售价 price（分），须不低于拿货价。下次同步成功后生效。未配置售价不公开进价。测试 SKU 1、2 保留，暂不支持映射同号上游 SKU。超过 30 分钟未成功同步会隐藏上游商品。预览环境无已发布上游商品时展示本地演示数据。

@@ -7,15 +7,17 @@ export function client(env,send=fetch){
   if(!env.MERCHANT_ID || !env.SECRET) throw Error('Missing credentials')
   return async (route,body)=>{
     const path='/api/v1/upstream/'+route
-    const method=body?'POST':'GET', raw=body?JSON.stringify(body):''
+    const method=body||route==='ping'?'POST':'GET', raw=body?JSON.stringify(body):''
     const time=String(Math.floor(Date.now()/1000))
+    let signature
+    try{signature=sign(env.SECRET,method,path,time,raw)}catch{throw Error('signing')}
     const res=await send('https://haiwhao.com'+path,{
-      method,redirect:'error',signal:AbortSignal.timeout(8000),
+      method,redirect:'manual',signal:AbortSignal.timeout(8000),
       headers:{'Content-Type':'application/json','Dujiao-Next-Api-Key':env.MERCHANT_ID,
-        'Dujiao-Next-Timestamp':time,'Dujiao-Next-Signature':sign(env.SECRET,method,path,time,raw)},
+        'Dujiao-Next-Timestamp':time,'Dujiao-Next-Signature':signature},
       body:body?raw:undefined
     })
-    const data=await res.json()
+    const data=await res.json().catch(()=>{throw Error('http_'+res.status+'_nonjson')})
     if(!res.ok || data.ok!==true) throw Error(data.error_code||'Upstream failed')
     return data
   }
