@@ -1,0 +1,16 @@
+{
+  "name": "chion-edge",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.3",
+  "scripts": {
+    "test": "node --test shop.test.mjs",
+    "dev": "wrangler dev --local --test-scheduled --ip 127.0.0.1 --port 8787",
+    "check": "wrangler deploy --dry-run",
+    "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file=demo.sql",
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

@@ -48,3 +48,16 @@ test('failed catalog sync keeps existing rows',async()=>{
  await assert.rejects(sync(db,async()=>({...page,items:[]})))
  assert.equal(db.sql.prepare('SELECT active FROM products WHERE sku=234').get().active,1)
 })
+test('cron expires only due orders and accepts delayed confirmation within original window',async()=>{
+ const db=database(), o=await reserve(db,1,670,1000)
+ await reserve(db,1,670,1001)
+ for(let i=0;i<2;i++)await worker.scheduled({scheduledTime:301000},{DB:db})
+ assert.deepEqual(db.sql.prepare('SELECT state FROM orders ORDER BY created').all().map(r=>r.state),['expired','pending'])
+ const tx={confirmed:true,success:true,network:'tron-mainnet',to:'dest',contract:'token',hash:'b'.repeat(64),time:301000,units:o.amount.replace('.','')+'000'}
+ assert.equal(await match(db,tx,'dest','token'),null)
+ assert.equal((await match(db,{...tx,time:300999},'dest','token')).id,o.id)
+})
+test('health checks both D1 tables without exposing orders',async()=>{
+ const res=await worker.fetch(new Request('https://demo.test/api/health'),{DB:database()})
+ assert.deepEqual(await res.json(),{ok:true,mode:'preview'})
+})

@@ -1,3 +1,4 @@
+import {expire,health} from './lifecycle.mjs'
 import {createHash} from 'node:crypto'
 import {cents,purchase} from './upstream.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
@@ -28,7 +29,7 @@ export async function match(db,t,address,contract){
     !/^[0-9a-f]{64}$/.test(t.hash)||typeof t.units!=='string'||!/^\d{1,16}$/.test(t.units)||
     BigInt(t.units)%1000n!==0n) return null
   return db.prepare(`UPDATE OR IGNORE orders SET state='verified',tx=?
-    WHERE milli=? AND state='pending' AND created<=? AND expires>? RETURNING *`)
+    WHERE milli=? AND state IN ('pending','expired') AND created<=? AND expires>? RETURNING *`)
     .bind(t.hash,Number(BigInt(t.units)/1000n),t.time,t.time).first()
 }
 export async function fulfill(db,api,order){
@@ -38,7 +39,22 @@ export async function fulfill(db,api,order){
     WHERE id=? AND state='verified' AND tx=? RETURNING id`).bind(r.id,r.delivery,order.id,order.tx).first()
   return !!saved
 }
-export default {async fetch(req,env){
+export default {
+  async scheduled(event,env){
+    await expire(env.DB,event.scheduledTime)
+  },
+  async fetch(req,env){
+    try {
+      if(new URL(req.url).pathname==='/api/health' && req.method==='GET') return await health(env.DB)
+      return await route(req,env)
+    } catch {
+      console.error('Preview request failed')
+      return json(null,503)
+    }
+  }
+}
+
+async function route(req,env){
   const url=new URL(req.url), path=url.pathname, db=env.DB
   if(path==='/api/v1/public/products'&&req.method==='GET'){
     const {results}=await db.prepare("SELECT sku,title,cents,stock FROM products WHERE active=1 AND stock>0 AND source='demo'").all()
@@ -62,4 +78,4 @@ export default {async fetch(req,env){
       amount:fmt(o.milli),delivery:o.state==='delivered'?o.delivery:null})
   }
   return json(null,404)
-}}
+}

@@ -9,4 +9,7 @@ RATE = "6.70"
 [[d1_databases]]
 binding = "DB"
 database_name = "shop-preview"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[triggers]
+crons = ["* * * * *"]
