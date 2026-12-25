@@ -1,0 +1,12 @@
+name = "dujiao-shop-preview"
+main = "worker.mjs"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+[assets]
+directory = "./public"
+[vars]
+RATE = "6.70"
+[[d1_databases]]
+binding = "DB"
+database_name = "shop-preview"
+database_id = "REPLACE_WITH_D1_ID"

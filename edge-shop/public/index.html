@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chion</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ee;color:#173e38;font:16px system-ui}main{max-width:720px;margin:auto;padding:5vw 20px}header,article{display:flex;justify-content:space-between;align-items:center;gap:12px}header{font-size:26px;font-weight:750;border-bottom:1px solid #c9d2ca;padding-bottom:18px}select,button{font:inherit;font-size:14px;border:0;border-radius:24px;padding:10px 15px;background:#fff;color:inherit}h1{font-size:clamp(30px,5vw,48px);margin:44px 0 10px}article{padding:22px;background:white;border-radius:16px;margin:12px 0}button{background:#154a41;color:white;cursor:pointer}button:disabled{opacity:.5}small{display:block;margin-top:6px;color:#51726a}aside{background:#d6efbc;padding:22px;border-radius:16px;overflow-wrap:anywhere}output{display:block;font-size:28px;font-weight:bold;margin:8px 0}time{float:right;font-size:18px;font-variant-numeric:tabular-nums}p{line-height:1.6}
+</style>
+<main><header>chion.cc<select id="lang" aria-label="Language"><option>简体中文</option><option>繁體中文</option><option>English</option></select></header>
+<h1></h1><p></p><section></section><aside hidden aria-live="polite"><time></time><strong></strong><output></output><small></small></aside></main>
+<script type="module">
+const labels=[
+ ['数字卡商城','演示环境 · 仅模拟订单，请勿转账','模拟下单','模拟应付','订单已过期','暂时无法处理，请稍后重试','云端笔记 · 月卡','设计素材库 · 季卡'],
+ ['數位卡商城','示範環境 · 僅模擬訂單，請勿轉帳','模擬下單','模擬應付','訂單已過期','暫時無法處理，請稍後重試','雲端筆記 · 月卡','設計素材庫 · 季卡'],
+ ['Digital cards','Preview only · Do not send funds','Try order','Demo total','Order expired','Please try again later','Cloud notes · Monthly','Design library · Quarterly']
+]
+const $=s=>document.querySelector(s),lang=$('select')
+let items=[],order,paused=false
+const t=i=>labels[lang.selectedIndex][i]
+function tick(){
+ if(!order)return
+ const n=Math.max(0,Math.ceil((order.expires-Date.now())/1000))
+ $('aside').hidden=false
+ $('strong').textContent=t(n?3:4)
+ $('time').textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
+ $('output').textContent=n?order.amount+' USDT':''
+ $('aside small').textContent=order.id
+}
+function render(){
+ document.documentElement.lang=['zh-CN','zh-TW','en-US'][lang.selectedIndex]
+ $('h1').textContent=t(0)
+ $('p').textContent=t(1)
+ $('section').replaceChildren()
+ for(const item of items){
+  const row=document.createElement('article'),label=document.createElement('div'),price=document.createElement('small'),btn=document.createElement('button')
+  label.textContent=t(5+item.id)||item.title['zh-CN']
+  price.textContent='¥ '+item.price_amount
+  label.append(price)
+  btn.textContent=t(2)
+  btn.onclick=async()=>{
+   if(paused)return
+   paused=true
+   btn.disabled=true
+   try{
+    const r=await fetch('/api/v1/preview/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sku:item.id})})
+    if(!r.ok)throw Error()
+    order=(await r.json()).data
+    tick()
+   }catch{$('p').textContent=t(5)}finally{paused=false;btn.disabled=false}
+  }
+  row.append(label,btn)
+  $('section').append(row)
+ }
+ tick()
+}
+lang.onchange=render
+render()
+try{items=(await (await fetch('/api/v1/public/products')).json()).data;render()}catch{$('p').textContent=t(5)}
+setInterval(tick,1000)
+</script></html>

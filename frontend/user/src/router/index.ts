@@ -122,6 +122,11 @@ const router = createRouter({
         return { top: 0 }
     },
     routes: [
+        ...(import.meta.env.VITE_EDGE_PREVIEW === 'true' ? [{
+            path: '/edge-preview',
+            name: 'edge-preview',
+            component: () => import('../views/EdgePreview.vue'),
+        }] : []),
         {
             path: '/',
             name: 'home',
