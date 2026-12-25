@@ -136,7 +136,7 @@ const router = createRouter({
         {
             path: '/',
             name: 'home',
-            component: templateView('Home', homeViewLoader),
+            component: edge ? () => import('../views/DemoHome.vue') : templateView('Home', homeViewLoader),
         },
         {
             path: '/products',
