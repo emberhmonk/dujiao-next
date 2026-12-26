@@ -282,6 +282,10 @@ gateways and the like) outside it.
 
 - https://dujiao-next.com
 
+## Cloudflare 无服务器部署
+
+本仓库另提供 `edge-shop/live/`，将商品、后台配置、BEpusdt 付款及 haiwhao 自动交付部署到 Workers + D1，无需 VPS。使用独立数据库；功能范围、验证方式和首次配置见 [Cloudflare 部署说明](edge-shop/README.md)。它不直接运行下面的 Go / Redis / Docker 部署，也不包含 Go 版的全部功能。
+
 ## 本仓库部署：haiwhao.com 上游 + BEpusdt 支付
 
 本仓库已经包含商城和管理后台。以下方式从当前源码构建，避免使用官方预编译镜像时遗漏本仓库的改动。
