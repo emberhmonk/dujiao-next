@@ -20,6 +20,7 @@ type GatewayCreateInput struct {
 	Subject        string
 	Amount         money.Amount
 	Currency       string
+	ExpiresAt      *time.Time
 	Email          string
 	NotifyURL      string
 	ReturnURL      string

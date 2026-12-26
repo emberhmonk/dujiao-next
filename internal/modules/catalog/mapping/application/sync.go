@@ -122,6 +122,10 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	}
 	if localProduct != nil {
 		needsProductUpdate := false
+		if conn.Protocol == constants.ConnectionProtocolHaiwhao && mapping.UpstreamStatus == mappingdomain.UpstreamStatusInactive && !localProduct.IsActive {
+			localProduct.IsActive = true
+			needsProductUpdate = true
+		}
 		// 同步人工交付表单配置
 		if upProduct.ManualFormSchema != nil {
 			localProduct.ManualFormSchemaJSON = upProduct.ManualFormSchema
@@ -531,6 +535,12 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 		}
 	}
 
+	// haiwhao has no incremental or include_inactive API: reconcile a complete active catalog each time.
+	activeCatalogOnly := conn.Protocol == constants.ConnectionProtocolHaiwhao
+	if activeCatalogOnly {
+		updatedAfter = nil
+	}
+
 	// 游标按 UTC 记录并回传：上游库时间戳由 GORM 以 UTC 写入（gormdb NowFunc），
 	// SQLite 按文本比较时间，带上本地时区偏移会让同一时刻的变化永远比游标"更旧"而漏同步。
 	syncStartTime := time.Now().UTC()
@@ -572,8 +582,16 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 			includesInactive = result.IncludesInactive
 			expectedTotal = result.Total
 		}
+		if activeCatalogOnly && (result.Total < 0 || result.Total != expectedTotal || (result.Page != 0 && result.Page != page)) {
+			return fmt.Errorf("upstream catalog changed during pagination; retry full sync")
+		}
 
 		for _, p := range result.Items {
+			if activeCatalogOnly {
+				if _, duplicate := upstreamProducts[p.ID]; duplicate || p.ID == 0 {
+					return fmt.Errorf("invalid or duplicate upstream product id %d", p.ID)
+				}
+			}
 			upstreamProducts[p.ID] = p
 		}
 
@@ -634,6 +652,13 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
 				continue
 			}
+			if activeCatalogOnly && fetchComplete {
+				// Keep the mapping enabled so a relisted product can recover on the next sync.
+				if err := s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now); err != nil {
+					return err
+				}
+				continue
+			}
 			// 拉取不完整（分页异常 / 翻页超限）或旧上游不支持 include_inactive：
 			// 无法可靠判定"上游已删除"，仅打日志告警避免误下架。
 			logger.Warnw("sync_upstream_product_missing_skipped",
@@ -683,6 +708,12 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
 	if err != nil || localProduct == nil {
 		return
+	}
+	if conn.Protocol == constants.ConnectionProtocolHaiwhao && mapping.UpstreamStatus == mappingdomain.UpstreamStatusInactive && !localProduct.IsActive {
+		localProduct.IsActive = true
+		if err := s.products.Update(localProduct); err != nil {
+			return
+		}
 	}
 
 	if upProduct.ManualFormSchema != nil {

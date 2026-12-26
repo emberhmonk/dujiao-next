@@ -89,6 +89,9 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 	if protocol == "" {
 		protocol = constants.ConnectionProtocolDujiaoNext
 	}
+	if protocol != constants.ConnectionProtocolDujiaoNext && protocol != constants.ConnectionProtocolHaiwhao {
+		return nil, siteconnectioncontract.ErrInvalid
+	}
 
 	encryptedSecret, err := crypto.Encrypt(s.encryptKey, input.ApiSecret)
 	if err != nil {
@@ -134,6 +137,9 @@ func (s *Service) Create(input CreateInput) (*siteconnectiondomain.Connection, e
 
 // Update 更新连接
 func (s *Service) Update(id uint, input UpdateInput) (*siteconnectiondomain.Connection, error) {
+	if protocol := strings.TrimSpace(input.Protocol); protocol != "" && protocol != constants.ConnectionProtocolDujiaoNext && protocol != constants.ConnectionProtocolHaiwhao {
+		return nil, siteconnectioncontract.ErrInvalid
+	}
 	conn, err := s.connRepo.GetByID(id)
 	if err != nil {
 		return nil, err

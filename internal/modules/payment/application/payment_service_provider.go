@@ -167,6 +167,7 @@ func (s *PaymentService) applyProviderPayment(input CreatePaymentInput, order *o
 		Subject:        buildOrderSubject(order),
 		Amount:         payment.Amount,
 		Currency:       payment.Currency,
+		ExpiresAt:      order.ExpiresAt,
 		Email:          strings.TrimSpace(customerEmail),
 		ClientIP:       strings.TrimSpace(input.ClientIP),
 		ChannelType:    channel.ChannelType,

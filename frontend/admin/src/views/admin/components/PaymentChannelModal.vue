@@ -145,6 +145,10 @@ const bepusdtConfig = reactive({
   fiat: 'CNY',
   notify_url: '',
   return_url: '',
+  address: '',
+  rate: '',
+  timeout: 300,
+  strict_amount: true,
 })
 
 const epusdtConfig = reactive({
@@ -416,8 +420,12 @@ const resetBepusdtConfig = () => {
   bepusdtConfig.trade_type = 'usdt.trc20'
   bepusdtConfig.currencies = ''
   bepusdtConfig.fiat = 'CNY'
-  bepusdtConfig.notify_url = 'https://api.yourdomain.com/api/v1/payments/callback'
-  bepusdtConfig.return_url = 'https://yourdomain.com/pay'
+  bepusdtConfig.notify_url = `${window.location.origin}/api/v1/payments/callback`
+  bepusdtConfig.address = ''
+  bepusdtConfig.rate = ''
+  bepusdtConfig.timeout = 300
+  bepusdtConfig.strict_amount = true
+  bepusdtConfig.return_url = `${window.location.origin}/pay`
 }
 
 const resetEpusdtConfig = () => {
@@ -563,6 +571,10 @@ const applyBepusdtConfig = (raw: Record<string, unknown>) => {
   bepusdtConfig.trade_type = bepusdtConfig.order_mode === 'cashier' ? '' : String(raw.trade_type || 'usdt.trc20')
   bepusdtConfig.currencies = bepusdtConfig.order_mode === 'cashier' ? String(raw.currencies || '') : ''
   bepusdtConfig.fiat = String(raw.fiat || 'CNY')
+  bepusdtConfig.address = String(raw.address || '')
+  bepusdtConfig.rate = String(raw.rate || '')
+  bepusdtConfig.timeout = Number(raw.timeout || 0)
+  bepusdtConfig.strict_amount = raw.strict_amount === true
   bepusdtConfig.notify_url = String(raw.notify_url || '')
   bepusdtConfig.return_url = String(raw.return_url || '')
 }
@@ -745,8 +757,8 @@ const buildBepusdtConfig = () => {
   const notifyUrl = String(bepusdtConfig.notify_url || '').trim()
   const returnUrl = String(bepusdtConfig.return_url || '').trim()
 
-  config.notify_url = notifyUrl || 'https://api.yourdomain.com/api/v1/payments/callback'
-  config.return_url = returnUrl || 'https://yourdomain.com/pay'
+  config.notify_url = notifyUrl || `${window.location.origin}/api/v1/payments/callback`
+  config.return_url = returnUrl || `${window.location.origin}/pay`
 
   // Optional fields
   const tradeType = String(bepusdtConfig.trade_type || '').trim()
@@ -762,7 +774,24 @@ const buildBepusdtConfig = () => {
     config.fiat = fiat
   }
 
+  config.timeout = Number(bepusdtConfig.timeout || 0)
+  if (config.order_mode !== 'cashier') {
+    config.address = bepusdtConfig.address.trim()
+    config.rate = bepusdtConfig.rate.trim()
+    config.strict_amount = bepusdtConfig.strict_amount
+  }
+
   return config
+}
+
+const applyBepusdtPreset = (tradeType: 'usdt.trc20' | 'usdc.arbitrum') => {
+  bepusdtConfig.order_mode = 'transaction'
+  bepusdtConfig.trade_type = tradeType
+  bepusdtConfig.timeout = 300
+  bepusdtConfig.strict_amount = true
+  bepusdtConfig.fiat = 'CNY'
+  form.interaction_mode = 'qr'
+  form.name = tradeType === 'usdt.trc20' ? 'USDT (TRON TRC20)' : 'USDC (Arbitrum One)'
 }
 
 // BEpusdt Special: channel_type identifies the provider; trade_type lives in config_json.
@@ -1686,6 +1715,10 @@ const closeModal = () => {
 
         <div v-if="form.provider_type === 'bepusdt'" class="min-w-0 rounded-xl border border-border bg-muted/20 p-4 overflow-hidden">
           <div class="text-sm font-semibold text-foreground mb-3">{{ t('admin.paymentChannels.modal.bepusdtSection') }}</div>
+          <div class="mb-4 flex flex-wrap gap-2">
+            <Button type="button" variant="outline" @click="applyBepusdtPreset('usdt.trc20')">{{ t('admin.paymentChannels.modal.bepusdtPresetTron') }}</Button>
+            <Button type="button" variant="outline" @click="applyBepusdtPreset('usdc.arbitrum')">{{ t('admin.paymentChannels.modal.bepusdtPresetArbitrum') }}</Button>
+          </div>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
             <div class="min-w-0 md:col-span-2">
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.paymentChannels.modal.bepusdtGatewayUrl') }}</label>
@@ -1693,7 +1726,7 @@ const closeModal = () => {
             </div>
             <div class="min-w-0 md:col-span-2">
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.paymentChannels.modal.bepusdtAuthToken') }}</label>
-              <Input v-model="bepusdtConfig.auth_token" :placeholder="t('admin.paymentChannels.modal.bepusdtAuthTokenPlaceholder')" />
+              <Input type="password" autocomplete="new-password" v-model="bepusdtConfig.auth_token" :placeholder="t('admin.paymentChannels.modal.bepusdtAuthTokenPlaceholder')" />
             </div>
             <div class="min-w-0">
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.paymentChannels.modal.bepusdtOrderMode') }}</label>
@@ -1728,6 +1761,25 @@ const closeModal = () => {
               <Input v-model="bepusdtConfig.return_url" :placeholder="t('admin.paymentChannels.modal.bepusdtReturnUrlPlaceholder')" />
             </div>
           </div>
+          <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div v-if="bepusdtConfig.order_mode !== 'cashier'">
+              <Label>{{ t('admin.paymentChannels.modal.bepusdtAddress') }}</Label>
+              <Input v-model="bepusdtConfig.address" autocomplete="off" />
+            </div>
+            <div v-if="bepusdtConfig.order_mode !== 'cashier'">
+              <Label>{{ t('admin.paymentChannels.modal.bepusdtRate') }}</Label>
+              <Input v-model="bepusdtConfig.rate" />
+            </div>
+            <div>
+              <Label>{{ t('admin.paymentChannels.modal.bepusdtTimeout') }}</Label>
+              <Input v-model.number="bepusdtConfig.timeout" type="number" min="0" step="1" />
+            </div>
+            <div v-if="bepusdtConfig.order_mode !== 'cashier'" class="flex items-center gap-2">
+              <Switch v-model="bepusdtConfig.strict_amount" />
+              <Label>{{ t('admin.paymentChannels.modal.bepusdtStrictAmount') }}</Label>
+            </div>
+          </div>
+          <p class="mt-3 text-xs text-muted-foreground">{{ t('admin.paymentChannels.modal.bepusdtProductionHint') }}</p>
           <div class="mt-3 text-xs text-muted-foreground">{{ t('admin.paymentChannels.modal.bepusdtHint') }}</div>
         </div>
 

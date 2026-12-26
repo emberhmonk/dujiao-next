@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	gatewaycommon "github.com/dujiao-next/internal/modules/payment/infrastructure/gateway/common"
 
@@ -117,6 +118,21 @@ func (a *bepusdtAdapter) CreatePayment(ctx context.Context, raw jsonmap.JSON, in
 		Name:      input.Subject,
 		NotifyURL: input.NotifyURL,
 		ReturnURL: returnURL,
+		Timeout:   cfg.Timeout,
+	}
+	if input.ExpiresAt != nil {
+		remaining := int(time.Until(*input.ExpiresAt).Seconds())
+		minimum := 120
+		if cfg.OrderMode == constants.PaymentBepusdtOrderModeCashier {
+			minimum = 180
+		}
+		// Do not let the gateway's minimum/default extend a nearly expired local order.
+		if remaining < minimum {
+			return nil, fmt.Errorf("%w: insufficient remaining payment time", paymentcontract.ErrGatewayRequestFailed)
+		}
+		if native.Timeout == 0 || remaining < native.Timeout {
+			native.Timeout = remaining
+		}
 	}
 	mode, _ := input.Extra["interaction_mode"].(string)
 	mode = strings.ToLower(strings.TrimSpace(mode))
@@ -148,11 +164,19 @@ func (a *bepusdtAdapter) CreatePayment(ctx context.Context, raw jsonmap.JSON, in
 		return nil, fmt.Errorf("%w: bepusdt interaction_mode %s", paymentcontract.ErrGatewayConfigInvalid, mode)
 	}
 
+	payload := buildBepusdtCreatePayload(result, cfg.TradeType, cfg.OrderMode)
+	if cfg.StrictAmount {
+		actual, parseErr := decimal.NewFromString(result.ActualAmount)
+		if parseErr != nil || !actual.IsPositive() || strings.TrimSpace(result.Token) == "" || result.OrderID != input.OrderNo || result.TradeID == "" || (cfg.Address != "" && result.Token != cfg.Address) {
+			return nil, fmt.Errorf("%w: missing expected crypto amount or address", paymentcontract.ErrGatewayResponseInvalid)
+		}
+		payload["_bepusdt_strict_amount"] = true
+	}
 	return &paymentcontract.GatewayCreateResult{
 		ProviderRef:        result.TradeID,
 		RedirectURL:        redirectURL,
 		QRCodeURL:          qrCodeURL,
-		Payload:            buildBepusdtCreatePayload(result, cfg.TradeType, cfg.OrderMode),
+		Payload:            payload,
 		DisplayChannelType: bepusdtDisplayChannelType(cfg),
 	}, nil
 }

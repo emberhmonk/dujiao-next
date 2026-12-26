@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 
@@ -365,4 +366,56 @@ func newBepusdtCreatePaymentServer(t *testing.T, wantTradeType string) *httptest
 			}
 		}`))
 	}))
+}
+
+func TestBepusdtProductionRequestUsesDeadlineAddressRateAndStrictSnapshot(t *testing.T) {
+	for _, chain := range []string{"usdt.trc20", "usdc.arbitrum"} {
+		t.Run(chain, func(t *testing.T) {
+			var got map[string]interface{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				json.NewDecoder(r.Body).Decode(&got)
+				if got["signature"] != bepusdt.Sign(got, "token") {
+					t.Error("request signature mismatch")
+				}
+				json.NewEncoder(w).Encode(map[string]interface{}{"status_code": 200, "data": map[string]interface{}{"trade_id": "BEP-PROD", "order_id": "PROD-1", "amount": "35.00", "actual_amount": "5.012", "token": "fixed-address", "payment_url": "https://gateway.example/pay"}})
+			}))
+			defer server.Close()
+			cfg := validBepusdtConfig(server.URL)
+			cfg["auth_token"] = "token"
+			cfg["trade_type"] = chain
+			cfg["address"] = "fixed-address"
+			cfg["rate"] = "7"
+			cfg["timeout"] = 300
+			cfg["strict_amount"] = true
+			expires := time.Now().Add(240 * time.Second)
+			result, err := NewBepusdtAdapter().CreatePayment(context.Background(), cfg, paymentcontract.GatewayCreateInput{OrderNo: "PROD-1", Amount: money.FromDecimal(decimal.NewFromInt(35)), Currency: "CNY", ExpiresAt: &expires, ChannelType: "bepusdt", Extra: jsonmap.JSON{"interaction_mode": "qr"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			timeout := got["timeout"].(float64)
+			if timeout < 235 || timeout > 240 {
+				t.Fatalf("timeout=%v must respect local expiry", timeout)
+			}
+			if got["trade_type"] != chain || got["address"] != "fixed-address" || got["rate"] != "7" {
+				t.Fatalf("wrong request: %v", got)
+			}
+			if result.Payload["_bepusdt_strict_amount"] != true {
+				t.Fatal("strict snapshot missing")
+			}
+			if result.QRCodeURL != "fixed-address" {
+				t.Fatal("incorrect receiving address")
+			}
+		})
+	}
+}
+
+func TestBepusdtRefusesToExtendNearlyExpiredOrder(t *testing.T) {
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true }))
+	defer server.Close()
+	expires := time.Now().Add(60 * time.Second)
+	_, err := NewBepusdtAdapter().CreatePayment(context.Background(), validBepusdtConfig(server.URL), paymentcontract.GatewayCreateInput{OrderNo: "EXPIRING", Amount: money.FromDecimal(decimal.NewFromInt(1)), ExpiresAt: &expires})
+	if err == nil || called {
+		t.Fatalf("must reject before gateway call: err=%v called=%v", err, called)
+	}
 }

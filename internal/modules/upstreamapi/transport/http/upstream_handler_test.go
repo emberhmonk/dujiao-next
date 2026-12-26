@@ -522,3 +522,32 @@ func TestCreateOrderStopsBeforePaymentWhenRefCreateFails(t *testing.T) {
 		t.Fatalf("want 0 payments and 1 canceled order, got %d payments and %d canceled", payments.calls.Load(), orders.canceled)
 	}
 }
+
+func TestHaiwhaoCallbackUsesActualPathAndRequiresFulfillment(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name, path, signPath, body string
+		want                       bool
+	}{
+		{"custom callback path", "/api/v1/custom/upstream", "/api/v1/custom/upstream", `{"event":"order.fulfilled","order_id":88,"downstream_order_no":"LOCAL-1","status":"completed","fulfillment":{"status":"delivered","payload":"card-1"}}`, true},
+		{"wrong signed path", "/api/v1/custom/upstream", "/api/v1/upstream/callback", `{"event":"order.fulfilled","order_id":88,"downstream_order_no":"LOCAL-1","status":"completed","fulfillment":{"status":"delivered","payload":"card-1"}}`, false},
+		{"missing fulfillment", "/api/v1/upstream/callback", "/api/v1/upstream/callback", `{"event":"order.fulfilled","order_id":88,"downstream_order_no":"LOCAL-1","status":"completed"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &stubProcurements{order: &procurementdomain.Order{ID: 7, ConnectionID: 1, UpstreamOrderID: 88}}
+			h := &Handler{Dependencies: Dependencies{Connections: stubConnections{conn: &siteconnectiondomain.Connection{ID: 1, Protocol: constants.ConnectionProtocolHaiwhao, ApiKey: "1000", ApiSecret: "secret", Status: "active"}}, ConnectionSecrets: stubSecrets{}, Procurements: p}}
+			ts := time.Now().Unix()
+			req := httptest.NewRequest(http.MethodPost, tc.path, bytes.NewBufferString(tc.body))
+			req.Header.Set(upstreamadapter.HeaderApiKey, "1000")
+			req.Header.Set(upstreamadapter.HeaderTimestamp, fmt.Sprint(ts))
+			req.Header.Set(upstreamadapter.HeaderSignature, upstreamadapter.Sign("secret", http.MethodPost, tc.signPath, ts, []byte(tc.body)))
+			rec := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(rec)
+			ctx.Request = req
+			h.HandleCallback(ctx)
+			if p.handled != tc.want {
+				t.Fatalf("handled=%v response=%s", p.handled, rec.Body.String())
+			}
+		})
+	}
+}

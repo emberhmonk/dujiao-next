@@ -177,6 +177,25 @@ func validateCallbackPaymentFacts(payment *paymentdomain.Payment, businessOrderN
 	if !input.Amount.Decimal.IsZero() && input.Amount.Decimal.Cmp(payment.Amount.Decimal) != 0 {
 		return ErrPaymentAmountMismatch
 	}
+	// Manual confirmation is an authenticated, audited admin action without a gateway webhook payload.
+	// Its fiat amount and currency must still pass the checks above.
+	if !input.manualConfirm && payment.ProviderType == constants.PaymentProviderBepusdt && status == constants.PaymentStatusSuccess && payment.ProviderPayload["_bepusdt_strict_amount"] == true {
+		data, ok := payment.ProviderPayload["data"].(map[string]interface{})
+		if !ok {
+			data, _ = payment.ProviderPayload["data"].(jsonmap.JSON)
+		}
+		expected, expectedErr := decimal.NewFromString(fmt.Sprint(data["actual_amount"]))
+		actual, actualErr := decimal.NewFromString(fmt.Sprint(input.Payload["actual_amount"]))
+		if expectedErr != nil || actualErr != nil || !expected.IsPositive() || !expected.Equal(actual) {
+			return ErrPaymentAmountMismatch
+		}
+		address, _ := data["token"].(string)
+		paidAddress, _ := input.Payload["token"].(string)
+		txID, _ := input.Payload["block_transaction_id"].(string)
+		if address == "" || address != paidAddress || strings.TrimSpace(txID) == "" || payment.ProviderRef == "" || input.ProviderRef != payment.ProviderRef {
+			return ErrPaymentInvalid
+		}
+	}
 	return nil
 }
 

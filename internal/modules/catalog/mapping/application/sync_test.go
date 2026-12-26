@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"github.com/dujiao-next/internal/constants"
 	"testing"
 	"time"
 
@@ -318,5 +319,73 @@ func TestUpstreamCategoryParentsRejectsUnsupportedUpstream(t *testing.T) {
 	conn := &siteconnectiondomain.Connection{ID: 1, CategoryMarkups: jsonmap.JSON{"1": float64(50)}}
 	if _, ok := (&Service{}).upstreamCategoryParents(context.Background(), unsupportedCategoryAdapter{}, conn); ok {
 		t.Fatal("expected ok=false when upstream does not support categories")
+	}
+}
+
+type haiwhaoCatalog struct {
+	upstream.Adapter
+	pages []upstream.ProductListResult
+}
+
+func (a haiwhaoCatalog) ListProducts(_ context.Context, opts upstream.ListProductsOpts) (*upstream.ProductListResult, error) {
+	return &a.pages[opts.Page-1], nil
+}
+func (a haiwhaoCatalog) ListCategories(context.Context) (*upstream.CategoryListResult, error) {
+	return &upstream.CategoryListResult{Supported: true}, nil
+}
+
+func TestHaiwhaoCatalogMissingProductsOnlyDisabledAfterCompleteSync(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		pages                 []upstream.ProductListResult
+		wantInactive, wantErr bool
+	}{
+		{"empty complete catalog", []upstream.ProductListResult{{Total: 0}}, true, false},
+		{"complete paginated catalog", []upstream.ProductListResult{{Total: 2, Items: []upstream.UpstreamProduct{{ID: 1}}}, {Total: 2, Items: []upstream.UpstreamProduct{{ID: 2}}}}, true, false},
+		{"truncated catalog", []upstream.ProductListResult{{Total: 2, Items: []upstream.UpstreamProduct{{ID: 1}}}, {Total: 2}}, false, false},
+		{"changing total", []upstream.ProductListResult{{Total: 2, Items: []upstream.UpstreamProduct{{ID: 1}}}, {Total: 1}}, false, true},
+		{"duplicate page", []upstream.ProductListResult{{Total: 2, Items: []upstream.UpstreamProduct{{ID: 1}}}, {Total: 2, Items: []upstream.UpstreamProduct{{ID: 1}}}}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mappingdomain.Mapping{ID: 1, ConnectionID: 1, LocalProductID: 10, UpstreamProductID: 99, IsActive: true}
+			repo := &recordingMappingRepo{}
+			svc := &Service{mappings: repo, connections: staticConnectionProvider{conn: &siteconnectiondomain.Connection{ID: 1, Protocol: constants.ConnectionProtocolHaiwhao}, adapter: haiwhaoCatalog{pages: tc.pages}}, products: staticProductRepo{}, skus: &recordingSKURepo{}, skuMappings: &recordingSKUMappingRepo{}}
+			err := svc.SyncConnectionStock(1, []mappingdomain.Mapping{m}, 100, 10)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error = %v", err)
+			}
+			if tc.wantInactive {
+				if repo.mapping == nil || repo.mapping.UpstreamStatus != mappingdomain.UpstreamStatusInactive || !repo.mapping.IsActive {
+					t.Fatalf("mapping must remain recoverable: %+v", repo.mapping)
+				}
+			} else if repo.mapping != nil {
+				t.Fatal("incomplete snapshot changed mapping")
+			}
+		})
+	}
+}
+
+type relistedProductRepo struct {
+	staticProductRepo
+	product *productdomain.Product
+}
+
+func (r *relistedProductRepo) GetByID(string) (*productdomain.Product, error) { return r.product, nil }
+func (r *relistedProductRepo) Update(p *productdomain.Product) error          { r.product = p; return nil }
+func TestHaiwhaoRelistedProductRecoversWithoutEnablingManuallyHiddenProduct(t *testing.T) {
+	for _, prior := range []string{mappingdomain.UpstreamStatusInactive, mappingdomain.UpstreamStatusActive} {
+		t.Run(prior, func(t *testing.T) {
+			repo := &relistedProductRepo{product: &productdomain.Product{ID: 10, IsActive: false}}
+			m := &mappingdomain.Mapping{ID: 1, LocalProductID: 10, IsActive: true, UpstreamStatus: prior}
+			svc := &Service{mappings: &recordingMappingRepo{}, products: repo, skus: &recordingSKURepo{}, skuMappings: &recordingSKUMappingRepo{}}
+			now := time.Now()
+			svc.syncProductFromData(m, &siteconnectiondomain.Connection{Protocol: constants.ConnectionProtocolHaiwhao}, &upstream.UpstreamProduct{ID: 20, IsActive: true}, &now, nil, true)
+			if repo.product.IsActive != (prior == mappingdomain.UpstreamStatusInactive) {
+				t.Fatalf("unexpected local availability for prior=%s", prior)
+			}
+			if m.UpstreamStatus != mappingdomain.UpstreamStatusActive {
+				t.Fatal("mapping not restored")
+			}
+		})
 	}
 }

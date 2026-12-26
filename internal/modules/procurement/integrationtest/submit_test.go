@@ -3,9 +3,12 @@ package procurement_test
 import (
 	"encoding/json"
 	"errors"
+	"github.com/dujiao-next/internal/config"
+	procurementgormstore "github.com/dujiao-next/internal/modules/procurement/infrastructure/gormstore"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -368,6 +371,39 @@ func TestSubmitToUpstream_StatusChangedDuringRequest_KeepsStatusAndRecordsUpstre
 			if updated.Status != concurrent || updated.UpstreamOrderID != 999 || updated.UpstreamOrderNo != "UP-999" {
 				t.Fatalf("expected status=%q with upstream order recorded, got status=%q upstream_order_id=%d no=%q",
 					concurrent, updated.Status, updated.UpstreamOrderID, updated.UpstreamOrderNo)
+			}
+		})
+	}
+}
+
+func TestProcurementStatusTransitionPreservesConcurrentDeliveryAndRefund(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	lifecycle := procurementgormstore.NewLifecycle(db, nil, nil, config.EmailConfig{})
+	for _, status := range []string{constants.OrderStatusPaid, constants.OrderStatusDelivered, constants.OrderStatusCompleted, constants.OrderStatusRefunded, constants.OrderStatusCanceled} {
+		t.Run(status, func(t *testing.T) {
+			order := createProcTestOrder(t, db, "CAS-"+status, status, constants.FulfillmentTypeUpstream)
+			if err := lifecycle.TransitionOrderStatus(order.ID, constants.OrderStatusPaid, constants.OrderStatusFulfilling, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			var actual orderdomain.Order
+			if err := db.First(&actual, order.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			want := status
+			if status == constants.OrderStatusPaid {
+				want = constants.OrderStatusFulfilling
+			}
+			if actual.Status != want {
+				t.Fatalf("state %s overwritten as %s", status, actual.Status)
+			}
+			if status != constants.OrderStatusPaid {
+				if err := lifecycle.TransitionOrderStatus(order.ID, constants.OrderStatusFulfilling, constants.OrderStatusPaid, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				db.First(&actual, order.ID)
+				if actual.Status != status {
+					t.Fatalf("failure rollback overwrote %s", status)
+				}
 			}
 		})
 	}
