@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -58,15 +59,18 @@ const (
 
 // Config BEpusdt 配置
 type Config struct {
-	GatewayURL string `json:"gateway_url"` // 网关地址，如 https://usdt.example.com
-	AuthToken  string `json:"auth_token"`  // API Token
-	TradeType  string `json:"trade_type"`  // 交易类型，如 usdt.trc20
-	OrderMode  string `json:"order_mode"`  // 订单接口模式：transaction/cashier
-	Currencies string `json:"currencies"`  // 收银台模式限定交易币种，逗号分隔；留空不限制
-	Fiat       string `json:"fiat"`        // 法币类型，默认 CNY
-	NotifyURL  string `json:"notify_url"`  // 异步通知地址
-	ReturnURL  string `json:"return_url"`  // 同步跳转地址
-	Address    string `json:"address"`     // 指定收款钱包地址（可选），留空由 BEpusdt 自动分配
+	GatewayURL   string `json:"gateway_url"`   // 网关地址，如 https://usdt.example.com
+	AuthToken    string `json:"auth_token"`    // API Token
+	TradeType    string `json:"trade_type"`    // 交易类型，如 usdt.trc20
+	OrderMode    string `json:"order_mode"`    // 订单接口模式：transaction/cashier
+	Currencies   string `json:"currencies"`    // 收银台模式限定交易币种，逗号分隔；留空不限制
+	Fiat         string `json:"fiat"`          // 法币类型，默认 CNY
+	NotifyURL    string `json:"notify_url"`    // 异步通知地址
+	ReturnURL    string `json:"return_url"`    // 同步跳转地址
+	Address      string `json:"address"`       // 指定收款钱包地址（可选），留空由 BEpusdt 自动分配
+	Rate         string `json:"rate"`          // Optional fixed rate or BEpusdt rate expression.
+	Timeout      int    `json:"timeout"`       // Seconds; 0 uses the gateway default.
+	StrictAmount bool   `json:"strict_amount"` // Match callback crypto amount and address to the creation snapshot.
 }
 
 // CreateInput 创建订单输入
@@ -76,6 +80,7 @@ type CreateInput struct {
 	Name      string
 	NotifyURL string
 	ReturnURL string
+	Timeout   int
 }
 
 // CreateResult 创建订单结果
@@ -153,6 +158,16 @@ func ValidateConfig(cfg *Config) error {
 	if orderMode != "" && orderMode != constants.PaymentBepusdtOrderModeTransaction && orderMode != constants.PaymentBepusdtOrderModeCashier {
 		return fmt.Errorf("%w: order_mode is invalid", ErrConfigInvalid)
 	}
+	minimumTimeout := 120
+	if orderMode == constants.PaymentBepusdtOrderModeCashier {
+		minimumTimeout = 180
+	}
+	if cfg.Timeout < 0 || (cfg.Timeout > 0 && cfg.Timeout < minimumTimeout) {
+		return fmt.Errorf("%w: timeout must be at least %d seconds", ErrConfigInvalid, minimumTimeout)
+	}
+	if cfg.StrictAmount && orderMode == constants.PaymentBepusdtOrderModeCashier {
+		return fmt.Errorf("%w: strict_amount requires transaction mode", ErrConfigInvalid)
+	}
 	return nil
 }
 
@@ -166,6 +181,7 @@ func (c *Config) Normalize() {
 	c.NotifyURL = strings.TrimSpace(c.NotifyURL)
 	c.ReturnURL = strings.TrimSpace(c.ReturnURL)
 	c.Address = strings.TrimSpace(c.Address)
+	c.Rate = strings.TrimSpace(c.Rate)
 	if c.OrderMode == "" {
 		c.OrderMode = constants.PaymentBepusdtOrderModeTransaction
 	}
@@ -202,7 +218,7 @@ func CreatePayment(ctx context.Context, cfg *Config, input CreateInput) (*Create
 
 	// 将 amount 从字符串转换为 float64
 	amountFloat, err := strconv.ParseFloat(input.Amount, 64)
-	if err != nil {
+	if err != nil || amountFloat <= 0 || math.IsInf(amountFloat, 0) || math.IsNaN(amountFloat) {
 		return nil, fmt.Errorf("%w: invalid amount", ErrConfigInvalid)
 	}
 
@@ -219,6 +235,12 @@ func CreatePayment(ctx context.Context, cfg *Config, input CreateInput) (*Create
 	}
 	if cfg.Address != "" {
 		params["address"] = cfg.Address
+	}
+	if cfg.Rate != "" {
+		params["rate"] = cfg.Rate
+	}
+	if input.Timeout > 0 {
+		params["timeout"] = input.Timeout
 	}
 
 	// 生成签名
@@ -285,7 +307,7 @@ func CreateCashierOrder(ctx context.Context, cfg *Config, input CreateInput) (*C
 	}
 
 	amountFloat, err := strconv.ParseFloat(input.Amount, 64)
-	if err != nil {
+	if err != nil || amountFloat <= 0 || math.IsInf(amountFloat, 0) || math.IsNaN(amountFloat) {
 		return nil, fmt.Errorf("%w: invalid amount", ErrConfigInvalid)
 	}
 
@@ -301,6 +323,9 @@ func CreateCashierOrder(ctx context.Context, cfg *Config, input CreateInput) (*C
 	}
 	if cfg.Currencies != "" {
 		params["currencies"] = cfg.Currencies
+	}
+	if input.Timeout > 0 {
+		params["timeout"] = input.Timeout
 	}
 
 	signature := Sign(params, cfg.AuthToken)

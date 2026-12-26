@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
+
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 
 	"github.com/dujiao-next/internal/logger"
@@ -137,22 +139,26 @@ func extractUpstreamErrorCode(err error) string {
 
 // DujiaoNextAdapter Dujiao-Next 协议适配器
 type DujiaoNextAdapter struct {
-	baseURL    string
-	apiKey     string
-	apiSecret  string
-	uploadsDir string
-	client     *http.Client
+	baseURL           string
+	apiKey            string
+	apiSecret         string
+	uploadsDir        string
+	client            *http.Client
+	activeCatalogOnly bool
 }
 
 // NewDujiaoNextAdapter 创建 Dujiao-Next 适配器
 func NewDujiaoNextAdapter(conn *siteconnectiondomain.Connection, uploadsDir string) *DujiaoNextAdapter {
 	return &DujiaoNextAdapter{
-		baseURL:    strings.TrimRight(conn.BaseURL, "/"),
-		apiKey:     conn.ApiKey,
-		apiSecret:  conn.ApiSecret,
-		uploadsDir: uploadsDir,
+		baseURL:           strings.TrimRight(conn.BaseURL, "/"),
+		apiKey:            conn.ApiKey,
+		apiSecret:         conn.ApiSecret,
+		uploadsDir:        uploadsDir,
+		activeCatalogOnly: conn.Protocol == constants.ConnectionProtocolHaiwhao,
 		client: &http.Client{
 			Timeout: 30 * time.Second,
+			// Signed requests must never forward merchant credentials to a redirect target.
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 }
@@ -195,6 +201,13 @@ func (a *DujiaoNextAdapter) ListCategories(ctx context.Context) (*CategoryListRe
 
 // ListProducts 拉取上游商品列表
 func (a *DujiaoNextAdapter) ListProducts(ctx context.Context, opts ListProductsOpts) (*ProductListResult, error) {
+	if a.activeCatalogOnly {
+		// haiwhao's 2026-12-25 protocol only supports page and page_size.
+		opts.CategoryID, opts.UpdatedAfter, opts.IncludeInactive = 0, nil, false
+		if opts.PageSize > 100 {
+			opts.PageSize = 100
+		}
+	}
 	path := fmt.Sprintf("/api/v1/upstream/products?page=%d&page_size=%d", opts.Page, opts.PageSize)
 	if opts.CategoryID != 0 {
 		path += fmt.Sprintf("&category_id=%d", opts.CategoryID)
@@ -206,6 +219,22 @@ func (a *DujiaoNextAdapter) ListProducts(ctx context.Context, opts ListProductsO
 		path += "&include_inactive=true"
 	}
 	var result ProductListResult
+	if a.activeCatalogOnly {
+		// Missing fields must not be interpreted as an empty, authoritative catalog.
+		var response struct {
+			Total    *int               `json:"total"`
+			Items    *[]UpstreamProduct `json:"items"`
+			Page     int                `json:"page"`
+			PageSize int                `json:"page_size"`
+		}
+		if err := a.doRequest(ctx, http.MethodGet, path, nil, &response); err != nil {
+			return nil, err
+		}
+		if response.Total == nil || *response.Total < 0 || response.Items == nil || len(*response.Items) > *response.Total {
+			return nil, fmt.Errorf("invalid upstream catalog response")
+		}
+		return &ProductListResult{Total: *response.Total, Items: *response.Items, Page: response.Page, PageSize: response.PageSize}, nil
+	}
 	if err := a.doRequest(ctx, http.MethodGet, path, nil, &result); err != nil {
 		return nil, err
 	}
@@ -225,18 +254,30 @@ func (a *DujiaoNextAdapter) GetProduct(ctx context.Context, productID uint) (*Up
 	if err := a.doRequest(ctx, http.MethodGet, path, nil, &result); err != nil {
 		// 解析上游返回的 error_code 归一化为哨兵错误
 		switch extractUpstreamErrorCode(err) {
-		case "product_deleted", "product_not_found":
+		case "product_not_found":
+			if a.activeCatalogOnly {
+				// This provider also uses 404 for hidden and temporarily delisted products.
+				return nil, ErrUpstreamProductUnavailable
+			}
+			return nil, ErrUpstreamProductDeleted
+		case "product_deleted":
 			return nil, ErrUpstreamProductDeleted
 		case "product_unavailable":
 			return nil, ErrUpstreamProductUnavailable
 		}
 		return nil, err
 	}
+	if a.activeCatalogOnly && result.Product.ID != productID {
+		return nil, fmt.Errorf("upstream product_id mismatch")
+	}
 	return &result.Product, nil
 }
 
 // CreateOrder 发起采购单
 func (a *DujiaoNextAdapter) CreateOrder(ctx context.Context, req CreateUpstreamOrderReq) (*CreateUpstreamOrderResp, error) {
+	if a.activeCatalogOnly && (req.SKUID == 0 || req.Quantity < 1 || req.Quantity > 100 || len(req.DownstreamOrderNo) > 128 || len(req.TraceID) > 128 || (req.DownstreamOrderNo == "" && req.TraceID == "")) {
+		return &CreateUpstreamOrderResp{OK: false, ErrorCode: "bad_request", ErrorMessage: "invalid procurement request"}, nil
+	}
 	var result CreateUpstreamOrderResp
 	if err := a.doRequest(ctx, http.MethodPost, "/api/v1/upstream/orders", req, &result); err != nil {
 		// 上游明确拒绝（非 200 且带错误码，如 insufficient_balance）按业务失败返回，
@@ -247,6 +288,9 @@ func (a *DujiaoNextAdapter) CreateOrder(ctx context.Context, req CreateUpstreamO
 		}
 		return nil, err
 	}
+	if a.activeCatalogOnly && result.OK && result.OrderID == 0 {
+		return nil, fmt.Errorf("upstream create response missing order_id")
+	}
 	return &result, nil
 }
 
@@ -256,6 +300,14 @@ func (a *DujiaoNextAdapter) GetOrder(ctx context.Context, orderID uint) (*Upstre
 	var result UpstreamOrderDetail
 	if err := a.doRequest(ctx, http.MethodGet, path, nil, &result); err != nil {
 		return nil, err
+	}
+	if a.activeCatalogOnly {
+		if result.OrderID != orderID || result.OrderID == 0 {
+			return nil, fmt.Errorf("upstream order_id mismatch")
+		}
+		if result.Status == "completed" && (result.Fulfillment == nil || result.Fulfillment.Status != "delivered") {
+			return nil, fmt.Errorf("completed upstream order missing delivered fulfillment")
+		}
 	}
 	return &result, nil
 }
@@ -406,13 +458,29 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 		if err != nil {
 			return fmt.Errorf("send request: %w", err)
 		}
-		respBody, readErr := io.ReadAll(resp.Body)
+		const maxResponseBytes = 16 << 20
+		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 		_ = resp.Body.Close()
 		if readErr != nil {
 			return fmt.Errorf("read response: %w", readErr)
 		}
+		if len(respBody) > maxResponseBytes {
+			return fmt.Errorf("upstream response exceeds %d bytes", maxResponseBytes)
+		}
 
 		if resp.StatusCode == http.StatusOK {
+			var envelope struct {
+				OK *bool `json:"ok"`
+			}
+			if err := json.Unmarshal(respBody, &envelope); err != nil {
+				return fmt.Errorf("unmarshal upstream envelope: %w", err)
+			}
+			if envelope.OK != nil && !*envelope.OK {
+				return newUpstreamHTTPError(resp.StatusCode, respBody)
+			}
+			if a.activeCatalogOnly && envelope.OK == nil {
+				return fmt.Errorf("upstream response missing ok field")
+			}
 			if result != nil {
 				if err := json.Unmarshal(respBody, result); err != nil {
 					return fmt.Errorf("unmarshal response: %w", err)
@@ -423,7 +491,7 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 
 		logger.Warnw("upstream_request_error",
 			"method", method, "path", path,
-			"status", resp.StatusCode, "attempt", attempt, "body", string(respBody))
+			"status", resp.StatusCode, "attempt", attempt)
 
 		if attempt < maxRequestAttempts && shouldRetryUpstream(resp.StatusCode, method) {
 			wait := upstreamRetryWait(resp, attempt)

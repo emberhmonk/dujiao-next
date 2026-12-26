@@ -88,6 +88,12 @@ func (s *Store) NewLifecycle(
 	return NewLifecycle(s.db, queueClient, settings, defaultEmailConfig)
 }
 
+func (l *Lifecycle) TransitionOrderStatus(orderID uint, from, to string, now time.Time) error {
+	return l.db.Model(&lifecycleOrderRecord{}).
+		Where("id = ? AND status = ?", orderID, from).
+		Updates(map[string]interface{}{"status": to, "updated_at": now}).Error
+}
+
 func (l *Lifecycle) DeliverUpstreamOrder(orderID uint, fulfillment *procurementcontract.Fulfillment, now time.Time) (bool, error) {
 	delivered := false
 	err := l.db.Transaction(func(tx *gorm.DB) error {

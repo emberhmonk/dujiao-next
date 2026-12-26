@@ -159,3 +159,16 @@ func TestIsUpstreamTransitionAllowed(t *testing.T) {
 		}
 	}
 }
+
+func TestHaiwhaoPermanentErrorsDoNotRetryPaidProcurement(t *testing.T) {
+	for _, code := range []string{"insufficient_stock", "bad_request", "invalid_quantity", "missing_idempotency_key", "invalid_callback_url", "invalid_api_key", "invalid_signature", "timestamp_expired", "user_disabled", "payment_failed"} {
+		if isRetryableErrorCode(code) {
+			t.Errorf("%s must require operator correction", code)
+		}
+	}
+	for _, code := range []string{"internal_error", "rate_limit_exceeded"} {
+		if !isRetryableErrorCode(code) {
+			t.Errorf("%s must preserve retry with same order number", code)
+		}
+	}
+}

@@ -1,0 +1,92 @@
+name: dujiao
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?Run scripts/init-production.sh first}
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init-production.sh first}
+      USER_JWT_SECRET: ${USER_JWT_SECRET:?Run scripts/init-production.sh first}
+      BOOTSTRAP_DEFAULT_ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      BOOTSTRAP_DEFAULT_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run scripts/init-production.sh first}
+      SERVER_MODE: release
+      SERVER_TRUSTED_PROXIES: 172.29.80.2/32
+      WEB_ADMIN_PATH: ${ADMIN_PATH:-/admin}
+      CORS_ALLOWED_ORIGINS: https://${SHOP_DOMAIN:?Set SHOP_DOMAIN in .env}
+      REDIS_ENABLED: "true"
+      REDIS_HOST: redis
+      QUEUE_ENABLED: "true"
+      QUEUE_HOST: redis
+      ORDER_PAYMENT_EXPIRE_MINUTES: "5"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config.yml.example:/app/config.yml:ro
+      - shop_db:/app/db
+      - shop_uploads:/app/uploads
+      - shop_logs:/app/logs
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - proxy
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SHOP_DOMAIN: ${SHOP_DOMAIN:?Set SHOP_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      proxy:
+        ipv4_address: 172.29.80.2
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.29.80.0/24
+  backend:
+    internal: true
+
+volumes:
+  shop_db:
+  shop_uploads:
+  shop_logs:
+  redis_data:
+  caddy_data:
+  caddy_config:

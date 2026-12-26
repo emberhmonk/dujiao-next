@@ -187,7 +187,7 @@ type Adapter interface {
 // NewAdapter 根据协议类型创建适配器
 func NewAdapter(conn *siteconnectiondomain.Connection, uploadsDir string) (Adapter, error) {
 	switch conn.Protocol {
-	case constants.ConnectionProtocolDujiaoNext:
+	case constants.ConnectionProtocolDujiaoNext, constants.ConnectionProtocolHaiwhao:
 		return NewDujiaoNextAdapter(conn, uploadsDir), nil
 	default:
 		return nil, fmt.Errorf("unsupported protocol: %s", conn.Protocol)

@@ -129,12 +129,13 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		"upstream_order_no", resp.OrderNo,
 	)
 
-	// 更新本地订单状态为 fulfilling。
-	// shortcut: 本地订单写入不做比较后再写，回调恰好落在上一步与这一步之间时仍可能回退为 fulfilling；
-	// 窗口仅两条语句，需要时给订单仓储加带前置状态的更新。
-	_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusFulfilling, map[string]interface{}{
-		"updated_at": now,
-	})
+	// An immediate fulfillment callback may already have delivered the order.
+	// Only paid orders can advance; never overwrite a concurrent delivery or refund.
+	if s.orderLifecycle != nil {
+		if err := s.orderLifecycle.TransitionOrderStatus(localOrder.ID, constants.OrderStatusPaid, constants.OrderStatusFulfilling, now); err != nil {
+			return fmt.Errorf("advance local order: %w", err)
+		}
+	}
 
 	// 入队轮询任务（30s 延迟，作为回调的 fallback）
 	if s.queue != nil {
@@ -206,11 +207,9 @@ func (s *Service) rollbackLocalOrderOnProcurementFailure(procOrder *procurementd
 	if err != nil || localOrder == nil {
 		return
 	}
-	if localOrder.Status == constants.OrderStatusFulfilling {
+	if localOrder.Status == constants.OrderStatusFulfilling && s.orderLifecycle != nil {
 		now := time.Now()
-		_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusPaid, map[string]interface{}{
-			"updated_at": now,
-		})
+		_ = s.orderLifecycle.TransitionOrderStatus(localOrder.ID, constants.OrderStatusFulfilling, constants.OrderStatusPaid, now)
 		// 如果是子订单，同步父订单状态
 		if localOrder.ParentID != nil && s.orderLifecycle != nil {
 			_, _ = s.orderLifecycle.SyncParentStatus(*localOrder.ParentID, now)
@@ -304,15 +303,26 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 // isRetryableErrorCode 判断上游错误码是否可重试
 func isRetryableErrorCode(code string) bool {
 	nonRetryable := map[string]bool{
-		"insufficient_balance": true,
-		"payment_failed":       true,
-		"product_unavailable":  true,
-		"sku_unavailable":      true,
-		"invalid_request":      true,
-		"unauthorized":         true,
-		"forbidden":            true,
-		"duplicate_order":      true,
-		"product_out_of_stock": true,
+		"insufficient_balance":    true,
+		"payment_failed":          true,
+		"product_unavailable":     true,
+		"sku_unavailable":         true,
+		"invalid_request":         true,
+		"unauthorized":            true,
+		"forbidden":               true,
+		"duplicate_order":         true,
+		"product_out_of_stock":    true,
+		"insufficient_stock":      true,
+		"bad_request":             true,
+		"invalid_quantity":        true,
+		"missing_idempotency_key": true,
+		"invalid_callback_url":    true,
+		"missing_auth_headers":    true,
+		"invalid_api_key":         true,
+		"invalid_signature":       true,
+		"invalid_timestamp":       true,
+		"timestamp_expired":       true,
+		"user_disabled":           true,
 	}
 	return !nonRetryable[strings.ToLower(strings.TrimSpace(code))]
 }

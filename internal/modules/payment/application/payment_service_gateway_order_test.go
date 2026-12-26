@@ -1698,3 +1698,49 @@ func TestCreateWalletRechargeGatewayFailureAfterEarlyCallbackKeepsSuccess(t *tes
 		t.Fatalf("credited recharge was overwritten: payment=%s recharge=%s", payment.Status, recharge.Status)
 	}
 }
+
+func TestBepusdtStrictCallbackFacts(t *testing.T) {
+	payment := &paymentdomain.Payment{ProviderType: constants.PaymentProviderBepusdt, ProviderRef: "BEP-1", GatewayOrderNo: "GATE-1", ChannelID: 1, Amount: money.FromDecimal(decimal.NewFromInt(35)), Currency: "CNY", ProviderPayload: jsonmap.JSON{"_bepusdt_strict_amount": true, "data": map[string]interface{}{"actual_amount": "5.012", "token": "wallet-address"}}}
+	for _, tc := range []struct {
+		name, amount, address, tx, ref string
+		wantErr                        bool
+	}{
+		{"exact", "5.012", "wallet-address", "tx-1", "BEP-1", false},
+		{"equivalent decimal", "5.012000", "wallet-address", "tx-1", "BEP-1", false},
+		{"underpaid", "5.011", "wallet-address", "tx-1", "BEP-1", true},
+		{"overpaid", "5.013", "wallet-address", "tx-1", "BEP-1", true},
+		{"wrong address", "5.012", "other-address", "tx-1", "BEP-1", true},
+		{"missing transaction", "5.012", "wallet-address", "", "BEP-1", true},
+		{"wrong gateway trade", "5.012", "wallet-address", "tx-1", "BEP-2", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := PaymentCallbackInput{ChannelID: 1, OrderNo: "GATE-1", ProviderRef: tc.ref, Amount: payment.Amount, Currency: "CNY", Payload: jsonmap.JSON{"actual_amount": tc.amount, "token": tc.address, "block_transaction_id": tc.tx}}
+			err := validateCallbackPaymentFacts(payment, "BUSINESS-1", constants.PaymentStatusSuccess, input)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("error=%v wantErr=%v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestBepusdtStrictManualConfirmationFacts(t *testing.T) {
+	payment := &paymentdomain.Payment{ProviderType: constants.PaymentProviderBepusdt, GatewayOrderNo: "GATE-1", ChannelID: 1, Amount: money.FromDecimal(decimal.NewFromInt(35)), Currency: "CNY", ProviderPayload: jsonmap.JSON{"_bepusdt_strict_amount": true}}
+	input := PaymentCallbackInput{ChannelID: 1, OrderNo: "GATE-1", Amount: payment.Amount, Currency: "CNY", manualConfirm: true}
+	if err := validateCallbackPaymentFacts(payment, "BUSINESS-1", constants.PaymentStatusSuccess, input); err != nil {
+		t.Fatalf("authorized manual confirmation without webhook payload: %v", err)
+	}
+	input.manualConfirm = false
+	if err := validateCallbackPaymentFacts(payment, "BUSINESS-1", constants.PaymentStatusSuccess, input); err == nil {
+		t.Fatal("ordinary callback must require gateway facts")
+	}
+	input.manualConfirm = true
+	input.Amount = money.FromDecimal(decimal.NewFromInt(34))
+	if err := validateCallbackPaymentFacts(payment, "BUSINESS-1", constants.PaymentStatusSuccess, input); err != ErrPaymentAmountMismatch {
+		t.Fatalf("manual amount mismatch: %v", err)
+	}
+	input.Amount = payment.Amount
+	input.Currency = "USD"
+	if err := validateCallbackPaymentFacts(payment, "BUSINESS-1", constants.PaymentStatusSuccess, input); err != ErrPaymentCurrencyMismatch {
+		t.Fatalf("manual currency mismatch: %v", err)
+	}
+}

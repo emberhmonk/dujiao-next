@@ -18,3 +18,8 @@ dist/
 frontend/*/dist/
 frontend/*/node_modules/
 internal/web/dist/
+
+# Never send deployment secrets to the image build context.
+.env
+.env.*
+!.env.example

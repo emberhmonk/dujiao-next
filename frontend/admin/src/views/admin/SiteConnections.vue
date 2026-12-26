@@ -177,6 +177,14 @@ const openCreateModal = () => {
   showModal.value = true
 }
 
+const applyHaiwhaoPreset = () => {
+  form.protocol = 'haiwhao'
+  form.name = 'haiwhao.com'
+  form.base_url = 'https://haiwhao.com'
+  form.exchange_rate = 1
+  form.auto_sync_price = 'true'
+}
+
 const openEditModal = (conn: AdminSiteConnection) => {
   isEditing.value = true
   editingId.value = conn.id
@@ -486,6 +494,8 @@ onMounted(() => {
         </DialogHeader>
 
         <form class="space-y-6" @submit.prevent="handleSubmit">
+          <Button v-if="!isEditing" type="button" variant="outline" @click="applyHaiwhaoPreset">{{ t('siteConnections.form.haiwhaoPreset') }}</Button>
+          <p v-if="form.protocol === 'haiwhao'" class="text-sm text-muted-foreground">{{ t('siteConnections.form.haiwhaoHint') }}</p>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div class="md:col-span-2">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('siteConnections.form.name') }}</label>
@@ -514,6 +524,7 @@ onMounted(() => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="dujiao-next">dujiao-next</SelectItem>
+                  <SelectItem value="haiwhao">{{ t('siteConnections.form.haiwhaoProtocol') }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
+
 	"github.com/dujiao-next/internal/logger"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	"github.com/dujiao-next/internal/shared/jsonmap"
@@ -91,7 +93,7 @@ func (h *Handler) HandleCallback(c *gin.Context) {
 		apiSecret = decrypted
 	}
 
-	if !upstreamadapter.Verify(apiSecret, "POST", "/api/v1/upstream/callback", signature, timestamp, body) {
+	if !upstreamadapter.Verify(apiSecret, c.Request.Method, c.Request.URL.Path, signature, timestamp, body) {
 		logger.Warnw("upstream_callback_signature_invalid", "api_key", apiKey)
 		c.JSON(http.StatusOK, gin.H{"ok": false, "message": "signature verification failed"})
 		return
@@ -106,6 +108,11 @@ func (h *Handler) HandleCallback(c *gin.Context) {
 
 	if payload.DownstreamOrderNo == "" || payload.Status == "" {
 		c.JSON(http.StatusOK, gin.H{"ok": false, "message": "missing required fields"})
+		return
+	}
+	if conn.Protocol == constants.ConnectionProtocolHaiwhao &&
+		(payload.Event != "order.fulfilled" || payload.OrderID == 0 || payload.Status != "completed" || payload.Fulfillment == nil || payload.Fulfillment.Status != "delivered") {
+		c.JSON(http.StatusOK, gin.H{"ok": false, "message": "invalid request body"})
 		return
 	}
 

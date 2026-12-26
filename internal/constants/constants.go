@@ -437,6 +437,7 @@ const (
 // 对接协议类型常量
 const (
 	ConnectionProtocolDujiaoNext = "dujiao-next"
+	ConnectionProtocolHaiwhao    = "haiwhao"
 )
 
 // API 凭证状态常量

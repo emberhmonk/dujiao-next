@@ -281,3 +281,75 @@ gateways and the like) outside it.
 ## Online Documentation
 
 - https://dujiao-next.com
+
+## 本仓库部署：haiwhao.com 上游 + BEpusdt 支付
+
+本仓库已经包含商城和管理后台。以下方式从当前源码构建，避免使用官方预编译镜像时遗漏本仓库的改动。
+
+### Docker Compose 启动
+
+需要 Linux 服务器、Docker Engine / Compose 插件，以及已解析到该服务器的域名。开放 TCP 80/443；启用系统自动校时。
+
+```bash
+bash scripts/init-production.sh
+# 在服务器本地编辑 .env：SHOP_DOMAIN 填商城域名（不含 https://）
+# ADMIN_USERNAME / ADMIN_PASSWORD 为初始后台账号；ADMIN_PATH 可修改
+# 不要公开 .env，也不要运行会把密钥打印到公开日志的 compose config 命令
+
+docker compose up -d --build
+docker compose ps
+```
+
+Caddy 自动申请 HTTPS 证书；商城位于 `https://你的域名/`，后台默认位于 `/admin/`。
+Compose 启用 Redis 持久化、任务队列、5 分钟订单支付期限及持久化数据库/上传目录。Redis 和应用端口不会暴露到公网。
+配置中只信任 Caddy 的固定地址 `172.29.80.2`；如果该网段与服务器已有网络冲突，需要同时修改 Compose 网络和 `SERVER_TRUSTED_PROXIES`。
+现有数据库中的后台设置可能覆盖配置文件默认值，上线时还需核对后台订单超时设置。
+
+初始管理员密码保存在服务器本地 `.env`，首次登录后修改密码并设置 2FA。生产密钥不能随意重新生成，否则已有加密凭证无法解密。
+数据库使用命名卷 `shop_db`；备份时先停止 app，再备份数据库卷、上传卷、`.env` 和配置。恢复必须保留原来的 `APP_SECRET_KEY`。
+`docker compose down` 保留数据，**不要使用 `down -v`**。升级前先备份，再运行 `docker compose up -d --build`。
+
+### 上游连接与商品
+
+1. 后台「连接管理」→ 新增 →「使用 haiwhao.com 预设」。该预设使用 `haiwhao` 协议配置，Base URL 为 `https://haiwhao.com`。
+2. API Key 填商户ID，API Secret 填商户密钥；仅通过 HTTPS 后台提交，切勿放在前端源码、Git、聊天或日志中。
+3. 如使用回调，填写 `https://你的域名/api/v1/upstream/callback`；更改过后台回调路由时填写实际路径。留空仍可通过队列轮询交付。
+4. 保存并测试连接，确认余额和 CNY 币种。上游 API 下单会直接扣商户余额，需要预先充值。
+5. 商城以 CNY 定价时，上游连接汇率设为 `1`，按需要设置加价；在「商品映射」导入分类、商品和 SKU，开启库存/价格同步。
+6. 默认每 5 分钟同步完整在售列表。完整同步发现商品消失时下架本地商品，但保留映射，重新上架后自动恢复。分页失败或不完整时不会据此批量下架。
+
+该上游不支持分类过滤、增量拉取或包含下架商品的查询参数。`product_not_found` 也可能表示暂时隐藏/下架，不能作为永久删除依据。
+自动发货通过查询订单取得卡密；手动发货不提供回调，依靠持续轮询。采购重试保持相同 `downstream_order_no`，防止重复扣款。
+接口实现依据用户提供的《Dujiao-Next 协议对接文档》（2026-12-25 导出），包含签名示例回归测试。
+
+### BEpusdt 实际收款
+
+需要已有可用的 BEpusdt 服务（商城容器不包含区块链扫描器）。在 BEpusdt 后台配置 API Token、对应链节点与自己的收款地址，并启用 `classic` 精确匹配。官方文档：
+
+- [API](https://github.com/v03413/BEpusdt/blob/main/docs/api/api.md)
+- [匹配机制](https://github.com/v03413/BEpusdt/blob/main/docs/api/how-it-works.md)
+- [交易类型](https://github.com/v03413/BEpusdt/blob/main/docs/trade-type.md)
+
+在商城后台「支付渠道」分别新建以下两个渠道，provider 均选择 BEpusdt，点击对应预设：
+
+| 配置 | TRON USDT | Arbitrum One USDC |
+| --- | --- | --- |
+| 交易类型 | `usdt.trc20` | `usdc.arbitrum` |
+| 模式 | 指定交易类型 + 二维码 | 指定交易类型 + 二维码 |
+| 法币 | CNY | CNY |
+| 固定收款地址 | 你的 TRON 地址 | 你的 Arbitrum 地址 |
+| 有效期 | 300 秒 | 300 秒 |
+| 严格金额校验 | 开启 | 开启 |
+
+网关地址和 API Token 填 BEpusdt 实际配置。通知地址填写 `https://你的域名/api/v1/payments/callback`，回跳地址填写 `https://你的域名/pay`；更改过回调路由时使用后台显示的实际路由。新建时默认使用当前后台所在站点域名，前后端分离部署时需要手动修改。
+强制汇率留空使用 BEpusdt 汇率，也可填固定汇率或它支持的表达式（如 `7`、`~1.02`）；商城和上游均使用 CNY 时不要再在上游连接重复换算。
+
+创建支付时会将有效期限制在本地订单剩余时间以内。剩余时间小于网关最低值时拒绝创建（交易模式 120 秒，收银台模式 180 秒），请重新下单。
+严格模式会核对验签后的法币金额、加密货币金额、收款地址、网关交易号和交易哈希是否齐全；少付、多付或地址错误均不会发货。网关负责链上确认和交易匹配，商城以验签通知为准；买家的浏览器回跳不会触发发货。
+
+BEpusdt 用「地址 + 链/代币 + 金额」分配与匹配支付，并在金额冲突时按原子精度递增；本次接入**不提供随机尾数上限 0.3，也不提供 Binance 当日最高价自动汇率**。这两个旧需求不能当作已实现。买家应按本单显示的完整金额付款，且不要复用过期订单的地址/金额付款。
+
+### 正式开放前的联调
+
+先保持支付渠道关闭，完成上游连接测试和商品导入；配置好 BEpusdt 后再启用渠道，并分别用两条链进行一笔小额真实付款，确认「支付成功 → 采购接受 → 卡密交付」。检查后台采购失败告警、商户余额和订单查询权限。
+真实网络、商户余额、钱包地址与密钥只在部署环境中配置；本仓库自动化测试使用本地模拟服务，不会扣上游余额或广播真实交易。
