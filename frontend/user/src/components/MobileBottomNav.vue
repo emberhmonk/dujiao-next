@@ -47,6 +47,11 @@ const cartCount = computed(() => cartStore.totalItems)
 const isListMode = computed(() => appStore.config?.template_mode === 'list')
 
 const navItems = computed(() => {
+  if (import.meta.env.VITE_EDGE === 'true') return [
+    { path: '/', icon: 'home', label: 'bottomNav.home' },
+    { path: '/products', icon: 'products', label: 'bottomNav.products' },
+    { path: '/guest/orders', icon: 'me', label: 'navbar.guestOrders' },
+  ]
   const items = [
     { path: '/', icon: 'home', label: 'bottomNav.home' },
     ...(!isListMode.value ? [{ path: '/products', icon: 'products', label: 'bottomNav.products' }] : []),

@@ -1,0 +1,40 @@
+name = "dujiao-admin"
+main = "live/entry.mjs"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dujiao-live"
+database_id = "381fe392-f71b-4f66-81be-c787e2e536a4"
+migrations_dir = "live/migrations"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.css", "**/*.txt"]
+fallthrough = true
+
+
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+[vars]
+SURFACE = "admin"
+PUBLIC_SITE_URL = "https://dujiao.chion-shop.workers.dev"
+ADMIN_SITE_URL = "https://dujiao-admin.chion-shop.workers.dev"
+
+[assets]
+directory = "../frontend/admin/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = true

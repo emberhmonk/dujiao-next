@@ -448,6 +448,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
 
   const addToCart = () => {
+    if (import.meta.env.VITE_EDGE === 'true') { buyNow(); return }
     if (!product.value) return
     if (!canPurchase.value) return
     purchaseWarning.value = ''
@@ -505,6 +506,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
       return
     }
 
+    if (import.meta.env.VITE_EDGE === 'true') { router.push({path:'/checkout',query:{sku:String(sku?.id || product.value.id)}}); return }
     buyNowStore.setItem(buildItemPayload(sku))
     router.push('/checkout?mode=buynow')
   }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const isEdge = import.meta.env.VITE_EDGE === 'true'
+const edgePaths = new Set(['/products','/orders','/site-connections','/payment-channels','/settings','/security'])
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterView, RouterLink } from 'vue-router'
 import {
@@ -551,7 +553,7 @@ const navGroups = computed<NavGroup[]>(() => {
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => authStore.hasPermission(item.permission)),
+      items: group.items.filter((item) => (!isEdge || edgePaths.has(item.to)) && authStore.hasPermission(item.permission)),
     }))
     .filter((group) => group.items.length > 0)
 })
@@ -702,7 +704,8 @@ const handleResize = () => {
   sidebarCollapsed.value = window.innerWidth < SIDEBAR_AUTO_COLLAPSE_WIDTH
 }
 
-const handleLogout = () => {
+const handleLogout = async () => {
+  if (isEdge) await fetch(adminUrl('/api/admin/logout'), {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
   authStore.logout()
   // 必须走 adminUrl()：后台可被挂到运行时任意 web.admin_path 前缀下，
   // 硬编码 '/login' 会跳出后台落到用户前台 SPA 的兜底路由上。
@@ -981,7 +984,7 @@ onBeforeUnmount(() => {
             <Button
               size="icon-sm"
               variant="outline"
-              :title="t('admin.updateCheck.button')"
+              v-if="!isEdge" :title="t('admin.updateCheck.button')"
               @click="updateCheckOpen = true"
             >
               <RefreshCw class="h-4 w-4" />

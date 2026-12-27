@@ -19,7 +19,7 @@ const authStore = useAdminAuthStore()
 type Step = 'password' | 'totp'
 const step = ref<Step>('password')
 
-const username = ref('')
+const username = ref(import.meta.env.VITE_EDGE === 'true' ? 'admin' : '')
 const password = ref('')
 const totpCode = ref('')
 const recoveryCode = ref('')

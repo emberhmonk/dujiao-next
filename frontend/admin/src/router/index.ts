@@ -1,3 +1,4 @@
+import { edgeRoutes } from '@/cloud/routes'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAdminAuthStore } from '@/stores/auth'
 import { ADMIN_BASE } from '@/utils/adminBase'
@@ -394,7 +395,7 @@ const routes = [
 // 否则退回构建期的 import.meta.env.BASE_URL。原生 <a href> 走同一份前缀（adminUrl）。
 const router = createRouter({
   history: createWebHistory(ADMIN_BASE || '/'),
-  routes,
+  routes: import.meta.env.VITE_EDGE === 'true' ? edgeRoutes : routes,
 })
 
 const PAYMENT_PROTECTED_ROUTE_NAMES = new Set<string>([
