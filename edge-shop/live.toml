@@ -1,0 +1,30 @@
+name = "dujiao"
+main = "live/entry.mjs"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dujiao-live"
+database_id = "381fe392-f71b-4f66-81be-c787e2e536a4"
+migrations_dir = "live/migrations"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.css", "**/*.txt"]
+fallthrough = true
+
+[triggers]
+crons = ["* * * * *", "*/10 * * * *"]
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
