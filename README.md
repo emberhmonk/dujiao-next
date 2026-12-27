@@ -284,7 +284,7 @@ gateways and the like) outside it.
 
 ## Cloudflare 无服务器部署
 
-本仓库另提供 `edge-shop/live/`，将商品、后台配置、BEpusdt 付款及 haiwhao 自动交付部署到 Workers + D1，无需 VPS。使用独立数据库；功能范围、验证方式和首次配置见 [Cloudflare 部署说明](edge-shop/README.md)。它不直接运行下面的 Go / Redis / Docker 部署，也不包含 Go 版的全部功能。
+本仓库另提供 `edge-shop/live/`，将商品、后台配置、NOWPayments 付款及 haiwhao 自动交付部署到 Workers + D1，无需 VPS。使用独立数据库；功能范围、验证方式和首次配置见 [Cloudflare 部署说明](edge-shop/README.md)。它不直接运行下面的 Go / Redis / Docker 部署，也不包含 Go 版的全部功能。
 
 ## 本仓库部署：haiwhao.com 上游 + BEpusdt 支付
 

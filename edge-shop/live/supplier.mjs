@@ -49,7 +49,7 @@ export async function syncCatalog(env,send=fetch) {
           if(!cost||!Number.isSafeInteger(stock)||stock<0)fail('catalog_invalid',502)
           const spec=Object.values(sku.spec_values||{}).map(String).join(' · ').slice(0,150)
           if(rows.length>=5000)fail('catalog_invalid',502)
-          rows.push([sku.id,p.id,label(p.title)||String(p.slug||p.id),categories.get(p.category_id)||'',spec,cost,Math.ceil(cost*(100+s.markup)/100),stock,now])
+          rows.push([sku.id,p.id,label(p.title)||String(p.slug||p.id),categories.get(p.category_id)||'',spec,cost,Math.ceil(cost*(100+s.markup)/100),stock,now,JSON.stringify((Array.isArray(p.images)?p.images:[]).filter(x=>typeof x==='string'&&x.length<2000&&/^https:\/\//.test(x)).slice(0,6))])
         }
       }
       if(seen.size===total)break
@@ -58,10 +58,10 @@ export async function syncCatalog(env,send=fetch) {
     if(seen.size!==total)fail('catalog_invalid',502)
     // Publish only a fully validated snapshot. Preserve operator visibility and fixed retail prices.
     const statements=[env.DB.prepare('UPDATE sync_status SET lock_until=CASE WHEN lock_until=? AND lock_until>? THEN lock_until ELSE -1 END WHERE id=1').bind(lease,Date.now()),env.DB.prepare('UPDATE products SET available=0')]
-    for(let i=0;i<rows.length;i+=50)statements.push(env.DB.prepare(`INSERT INTO products(sku,product_id,title,category,spec,cost,price,stock,updated)
-      SELECT value->>0,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,value->>7,value->>8 FROM json_each(?) WHERE 1
+    for(let i=0;i<rows.length;i+=50)statements.push(env.DB.prepare(`INSERT INTO products(sku,product_id,title,category,spec,cost,price,stock,updated,images)
+      SELECT value->>0,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,value->>7,value->>8,value->>9 FROM json_each(?) WHERE 1
       ON CONFLICT(sku) DO UPDATE SET product_id=excluded.product_id,title=excluded.title,category=excluded.category,
-      spec=excluded.spec,cost=excluded.cost,stock=excluded.stock,updated=excluded.updated,available=1,
+      spec=excluded.spec,cost=excluded.cost,stock=excluded.stock,images=excluded.images,updated=excluded.updated,available=1,
       published=CASE WHEN products.product_id=excluded.product_id THEN products.published ELSE 0 END`).bind(JSON.stringify(rows.slice(i,i+50))))
     statements.push(env.DB.prepare("UPDATE sync_status SET checked=?,synced=?,status='ok',lock_until=0 WHERE id=1 AND lock_until=?").bind(now,now,lease))
     // A long request that lost its lease must never overwrite a newer sync.

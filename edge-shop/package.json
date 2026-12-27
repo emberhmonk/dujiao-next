@@ -9,11 +9,12 @@
     "check": "wrangler deploy --dry-run",
     "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file=demo.sql",
     "smoke": "node smoke.mjs",
-    "live:check": "wrangler deploy --config live.toml --dry-run",
-    "live:dev": "wrangler dev --config live.toml --local",
-    "live:deploy": "wrangler deploy --config live.toml",
+    "live:check": "corepack pnpm run live:ui && wrangler deploy --config live.toml --dry-run",
+    "live:dev": "corepack pnpm run live:ui && wrangler dev --config live.toml --local",
+    "live:deploy": "corepack pnpm run live:ui && wrangler deploy --config live.toml",
     "live:db": "wrangler d1 migrations apply DB --config live.toml --remote",
-    "live:runtime": "wrangler deploy --config live.toml --dry-run --outdir .live-build && node live/runtime.mjs"
+    "live:runtime": "corepack pnpm run live:ui && wrangler deploy --config live.toml --dry-run --outdir .live-build && node live/runtime.mjs",
+    "live:ui": "cd ../frontend/user && corepack pnpm exec vue-tsc -b && corepack pnpm exec vite build --config vite.edge.config.ts && cd ../../edge-shop && node live/bundle-ui.mjs"
   },
   "devDependencies": {
     "wrangler": "4.177.0"

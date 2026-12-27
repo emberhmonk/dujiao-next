@@ -1,6 +1,7 @@
 .dev.vars*
 .env*
 .wrangler/
-node_modules/
+node_modules
 *.db*
 .live-build/
+.ui-build/
