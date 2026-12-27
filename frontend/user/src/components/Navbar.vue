@@ -38,7 +38,7 @@
       <!-- Right Side Actions -->
       <div class="flex items-center shrink-0 space-x-2 lg:space-x-4">
         <!-- Cart (desktop only, mobile has bottom nav) -->
-        <Button as-child variant="ghost" size="sm" class="hidden lg:flex relative gap-2 text-muted-foreground">
+        <Button v-if="!isEdge" as-child variant="ghost" size="sm" class="hidden lg:flex relative gap-2 text-muted-foreground">
           <router-link to="/cart">
             <ShoppingCart class="w-4 h-4 shrink-0" />
             <span class="text-xs font-medium">{{ t('navbar.cart') }}</span>
@@ -57,7 +57,7 @@
             {{ t('navbar.guestOrders') }}
           </router-link>
         </Button>
-        <Button v-if="!userAuthStore.isAuthenticated" as-child variant="ghost" size="sm"
+        <Button v-if="!isEdge && !userAuthStore.isAuthenticated" as-child variant="ghost" size="sm"
           class="hidden lg:inline-flex gap-1.5 text-muted-foreground whitespace-nowrap">
           <router-link to="/auth/login">
             <LogIn class="w-4 h-4 shrink-0 opacity-70" />
@@ -204,6 +204,7 @@
 </template>
 
 <script setup lang="ts">
+const isEdge = import.meta.env.VITE_EDGE === 'true'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'

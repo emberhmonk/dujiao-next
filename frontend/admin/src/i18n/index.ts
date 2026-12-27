@@ -1,7 +1,11 @@
+import edgeCN from '../../../user/src/i18n/locales/zh-CN.json'
+import edgeTW from '../../../user/src/i18n/locales/zh-TW.json'
+import edgeEN from '../../../user/src/i18n/locales/en-US.json'
 import { createI18n } from 'vue-i18n'
 
 const messages = {
   'zh-CN': {
+    edge: edgeCN.edge,
     adminApiTokens: {
       "rotate": "轮换",
       "rotateTitle": "轮换 Token 密钥",
@@ -4796,6 +4800,7 @@ const messages = {
     },
   },
   'zh-TW': {
+    edge: edgeTW.edge,
     adminApiTokens: {
       "rotate": "輪替",
       "rotateTitle": "輪替 Token 密鑰",
@@ -9590,6 +9595,7 @@ const messages = {
     },
   },
   'en-US': {
+    edge: edgeEN.edge,
     adminApiTokens: {
       "rotate": "Rotate",
       "rotateTitle": "Rotate token secret",

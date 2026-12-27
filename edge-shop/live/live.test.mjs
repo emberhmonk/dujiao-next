@@ -124,3 +124,38 @@ test('batch markup is authenticated, rounded up in cents, and excludes stale or 
  assert.equal((await result(await api(req('/api/admin/products/batch',b,{cookie}),env))).updated,0)
  assert.equal((await api(req('/api/admin/products/batch',{...b,markup:-1},{cookie}),env)).status,400)
 })
+
+const {default:entry}=await import('./entry.mjs')
+const surfaceEnv=(env,surface)=>({...env,SURFACE:surface,PUBLIC_SITE_URL:origin,ADMIN_SITE_URL:'https://admin.example.com',ASSETS:{fetch:async()=>new Response(surface+' SPA')}})
+test('separate surfaces reject cross-surface APIs and redirect legacy admin URLs',async()=>{
+ const {env}=fixture(),store=surfaceEnv(env,'store'),admin=surfaceEnv(env,'admin')
+ for(const p of ['/api/admin/me','/api/admin/settings','/api/v1/admin/authz/me'])assert.equal((await entry.fetch(req(p),store)).status,404)
+ assert.equal((await entry.fetch(req('/api/orders',{}),admin)).status,404)
+ assert.equal((await entry.fetch(req('/admin'),store)).headers.get('location'),'https://admin.example.com/login')
+ assert.equal(await (await entry.fetch(req('/'),store)).text(),'store SPA')
+ assert.equal(await (await entry.fetch(req('/products'),admin)).text(),'admin SPA')
+ assert.equal((await entry.fetch(req('/api/missing'),store)).status,404)
+})
+test('original admin login uses real cookie session; SPA token cannot authorize',async()=>{
+ const {env}=fixture(),admin=surfaceEnv(env,'admin')
+ const login=await entry.fetch(req('/api/v1/admin/login',{username:'admin',password:'Test-password-Strong-2026'}),admin)
+ assert.equal(login.status,200);assert.equal((await login.json()).data.token,'cookie-session')
+ const cookie=login.headers.get('set-cookie').split(';')[0]
+ assert.equal((await entry.fetch(req('/api/v1/admin/authz/me',undefined,{authorization:'Bearer cookie-session'}),admin)).status,401)
+ const me=await entry.fetch(req('/api/v1/admin/authz/me',undefined,{cookie}),admin);assert.equal(me.status,200)
+ assert.deepEqual((await me.json()).data.roles,['operator'])
+ assert.equal((await entry.fetch(req('/api/v1/admin/login',{username:'other',password:'Test-password-Strong-2026'}),admin)).status,401)
+ assert.equal((await entry.fetch(req('/api/v1/admin/login',{username:'admin',password:'Test-password-Strong-2026'},{origin:'https://attacker.example'}),admin)).status,403)
+ await entry.fetch(req('/api/admin/logout',{}, {cookie}),admin)
+ assert.equal((await entry.fetch(req('/api/v1/admin/authz/me',undefined,{cookie}),admin)).status,401)
+})
+test('original catalog adapter exposes only published fresh products with guest SKU and pagination',async()=>{
+ const {env,sql}=await setup(),store=surfaceEnv(env,'store')
+ const p=await entry.fetch(req('/api/v1/public/products?page_size=1'),store),b=await p.json()
+ assert.equal(b.status_code,0);assert.equal(b.pagination.total,1);assert.equal(b.data[0].skus[0].id,10);assert.equal(b.data[0].price_amount,'10.00');assert.equal(b.data[0].purchase_type,'guest')
+ assert.equal((await (await entry.fetch(req('/api/v1/public/products/10'),store)).json()).data.title['zh-CN'],'Item')
+ assert.equal((await (await entry.fetch(req('/api/v1/public/categories'),store)).json()).data[0].name['zh-CN'],'Group')
+ const config=(await (await entry.fetch(req('/api/v1/public/config'),store)).json()).data
+ assert.equal(config.storefront_template,'classic');assert.ok(!JSON.stringify(config).includes('test-secret'))
+ sql.exec('UPDATE products SET published=0');assert.equal((await entry.fetch(req('/api/v1/public/products/10'),store)).status,404)
+})

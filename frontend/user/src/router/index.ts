@@ -1,3 +1,4 @@
+import { edgeRoutes } from '../cloud/routes'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useAppStore } from '../stores/app'
@@ -121,7 +122,7 @@ const router = createRouter({
         }
         return { top: 0 }
     },
-    routes: [
+    routes: import.meta.env.VITE_EDGE === 'true' ? edgeRoutes : [
         {
             path: '/',
             name: 'home',

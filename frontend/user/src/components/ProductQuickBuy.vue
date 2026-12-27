@@ -306,7 +306,7 @@
                 variant="secondary"
                 :disabled="!canPurchase"
                 class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold gap-1.5"
-                @click="handleAddToCart"
+                v-if="!isEdge" @click="handleAddToCart"
               >
                 <ShoppingCart class="w-4 h-4" />
                 {{ t('quickBuy.addToCart') }}
@@ -328,6 +328,7 @@
 
 
 <script setup lang="ts">
+const isEdge = import.meta.env.VITE_EDGE === 'true'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -806,6 +807,7 @@ const handleBuyNow = () => {
     return
   }
 
+  if (isEdge) { emit('update:visible', false); router.push({path:'/checkout',query:{sku:String(sku?.id || props.product.id)}}); return }
   const images = getProductImages()
   buyNowStore.setItem({
     productId: props.product.id,

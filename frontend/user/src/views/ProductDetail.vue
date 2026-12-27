@@ -178,7 +178,7 @@
                 {{ t('productDetail.loginToBuy') }}
               </Button>
               <div v-else class="grid grid-cols-2 gap-3">
-                <Button variant="secondary" class="h-12 rounded-full font-semibold" :disabled="!canPurchase" @click="addToCart">
+                <Button variant="secondary" class="h-12 rounded-full font-semibold" :disabled="!canPurchase" v-if="!isEdge" @click="addToCart">
                   <ShoppingCart />
                   {{ t('productDetail.addToCart') }}
                 </Button>
@@ -278,6 +278,7 @@
 </template>
 
 <script setup lang="ts">
+const isEdge = import.meta.env.VITE_EDGE === 'true'
 import { computed, ref, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Clock, Link2, Lock, Minus, Plus, RotateCw, ShoppingCart, Tag, UserPlus, Zap } from 'lucide-vue-next'

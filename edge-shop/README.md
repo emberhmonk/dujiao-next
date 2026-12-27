@@ -1,21 +1,21 @@
 # Cloudflare 商城与后台
 
-`live.toml` 是服务器免维护版本：Workers 承载商城、后台和 API，D1 保存商品与订单，Cron 执行采购重试、发货查询及商品同步。无需租用 VPS。下方旧预览配置继续独立保留，不能用于收款。
+`live.toml` 部署商城，`admin.toml` 部署独立后台：两套 Workers 分别承载原版 Vue 应用和 API，D1 保存商品与订单，Cron 执行采购重试、发货查询及商品同步。无需租用 VPS。下方旧预览配置继续独立保留，不能用于收款。
 
 生产地址：
 
 - 前台：https://dujiao.chion-shop.workers.dev/
-- 后台：https://dujiao.chion-shop.workers.dev/admin
+- 后台：https://dujiao-admin.chion-shop.workers.dev/login
 - 健康检查：https://dujiao.chion-shop.workers.dev/api/health
 
-本版本只保留商品、支付、订单、上游采购和后台配置。前台复用仓库原版 Classic 的 `ProductCard.vue`、主题与语言包；后台是适配 Workers 的精简管理页，不是完整 Go 后台。上游导入改变商品名称、分类、图片、价格和库存，不会改变页面布局。新库没有演示商品，不冒充真实库存。
+本版本只保留商品、支付、订单、上游采购和后台配置。前台直接使用原版 Classic 的 App、Navbar、Home、ProductCatalog、ProductDetail、ProductQuickBuy 和 Footer；后台直接使用原版 App、Login、AdminLayout、侧栏和 shadcn 组件。仅结算、查单和业务管理表单通过 Cloudflare 适配层接入现有 D1 API，未移植完整 Go 后台的会员、营销等功能。前台不提供管理入口或管理 API；旧 `/admin` 跳转至独立后台。上游导入改变商品名称、分类、图片、价格和库存，不会改变页面布局。新库没有演示商品，不冒充真实库存。
 
 ## 后台配置
 
-1. 使用已交付的管理员密码登录 `/admin`，可在「账户安全」改密。
-2. 「接入配置」填 haiwhao 商户 ID、商户密钥，保存后测试连接。
+1. 使用已交付的管理员密码登录独立后台（用户名 `admin`），可在「账户安全」改密。
+2. 「上游对接」填 haiwhao 商户 ID、商户密钥，保存后测试连接。
 3. 「商品管理」同步商品，输入加价百分比，点击「应用加价并上架」。按当前筛选作用于有效、有库存的商品，确认框显示数量；售价按拿货价计算并向上取整到分。也可逐个修改售价、取消上架。
-4. 注册 NOWPayments，在其后台设置收款钱包，生成 API Key 和 IPN Secret。商城「接入配置」填写两项，选择 USDT TRC20 / USDC Arbitrum，保存后测试连接。IPN URL 为 `https://dujiao.chion-shop.workers.dev/api/payments/nowpayments`。
+4. 注册 NOWPayments，在其后台设置收款钱包，生成 API Key 和 IPN Secret。后台「支付渠道」填写两项，选择 USDT TRC20 / USDC Arbitrum，保存后测试连接。IPN URL 为 `https://dujiao.chion-shop.workers.dev/api/payments/nowpayments`。
 5. 填好凭证前保持关闭下单。启用后先进行一笔真实小额付款，核对自动采购和卡密交付，再对外营业。连接测试不能代替真实交易。
 
 NOWPayments 通过官方 `/v1/payment` 建立独立订单，按 CNY 报价，固定汇率；买家在本站订单页查看网关返回的网络、地址、金额、二维码和报价截止时间。报价期限来自 `expiration_estimate_date`，不是旧 BEpusdt 的五分钟。固定地址、随机尾数和 Binance 最高价不适用于此接入。退款和异常付款需在 NOWPayments 人工处理。本商城不代持或发送私钥。
@@ -28,10 +28,14 @@ NOWPayments 通过官方 `/v1/payment` 建立独立订单，按 CNY 报价，固
 
 ## 开发与部署
 
-使用 Node.js 24、pnpm 10.34.3 和锁定的 Wrangler。先安装两个目录的现有依赖，不提交构建产物：
+使用 Node.js 24、pnpm 10.34.3 和锁定的 Wrangler。先安装三个目录的现有依赖，不提交构建产物：
 
 ```bash
 cd frontend/user
+corepack pnpm install --frozen-lockfile
+corepack pnpm test
+corepack pnpm build
+cd ../admin
 corepack pnpm install --frozen-lockfile
 corepack pnpm test
 corepack pnpm build
@@ -39,11 +43,12 @@ cd ../../edge-shop
 corepack pnpm install --frozen-lockfile
 corepack pnpm test
 corepack pnpm live:runtime
+node live/ui-smoke.mjs
 corepack pnpm live:db
 corepack pnpm live:deploy
 ```
 
-`live:ui` 复用 `frontend/user` 的依赖构建 `edge.html`，产物写入忽略目录 `.ui-build` 并打包到 Worker，不需要额外前端服务器。原版完整 Vue / Go 构建入口不受影响。部署需应用 `001_initial.sql` 和 `002_nowpayments.sql`，并保留 `APP_KEY`、`ADMIN_PASSWORD_HASH` Secrets 及现有 D1。首次部署的密钥通过 `wrangler secret put` 受保护输入；不要写入源码。
+`live:ui` 用 `VITE_EDGE=true` 构建 `frontend/user/index.html` 与 `frontend/admin/index.html`，分别作为两个 Workers 的 Static Assets 发布；默认 Go 构建入口不变。两套 Worker 共享已有 D1 和相同 APP_KEY，只有商城 Worker 配置 Cron。部署需应用 `001_initial.sql` 和 `002_nowpayments.sql`，并保留 APP_KEY、ADMIN_PASSWORD_HASH；新后台须配置相同 Secrets，不要重新生成 APP_KEY。首次部署密钥通过 `wrangler secret put --config admin.toml` 的受保护输入设置，不写入源码。
 
 本地测试使用模拟网关和供应商，覆盖错额、签名、重放、过期、漏回调补查、凭证轮换、采购幂等、权限、批量加价和商品同步。没有 API Key 时不能证明真实收款已可用。
 
