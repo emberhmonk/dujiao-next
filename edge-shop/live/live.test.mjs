@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {createHmac} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
@@ -9,8 +10,8 @@ import {saveSettings,settings,redacted} from './settings.mjs'
 import {syncCatalog,fulfill} from './supplier.mjs'
 import {sign} from '../upstream.mjs'
 
-function fixture(){
- const sql=new DatabaseSync(':memory:');sql.exec(readFileSync(new URL('./migrations/001_initial.sql',import.meta.url),'utf8'))
+export function fixture(){
+ const sql=new DatabaseSync(':memory:');sql.exec(readFileSync(new URL('./migrations/001_initial.sql',import.meta.url),'utf8'));sql.exec(readFileSync(new URL('./migrations/002_nowpayments.sql',import.meta.url),'utf8'))
  function prepare(query){let values=[];const stmt={bind(...args){values=args;return stmt},async first(){return sql.prepare(query).get(...values)||null},async all(){return {results:sql.prepare(query).all(...values)}},async run(){const result=sql.prepare(query).run(...values);return {meta:{changes:result.changes}}}};return stmt}
  const env={DB:{prepare,async batch(stmts){sql.exec('BEGIN');try{const out=[];for(const s of stmts){try{out.push(await s.all())}catch(e){throw e}}sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}},APP_KEY:Buffer.alloc(32,7).toString('base64'),ADMIN_PASSWORD_HASH:passwordHash('Test-password-Strong-2026')}
  return {env,sql}
@@ -18,7 +19,7 @@ function fixture(){
 const origin='https://shop.example.com'
 const req=(path,data,extra={})=>new Request(origin+path,{method:data===undefined?'GET':'POST',headers:{origin,'content-type':'application/json',...extra},body:data===undefined?undefined:JSON.stringify(data)})
 async function result(response){return (await response.json()).data}
-const config={name:'Test shop',enabled:true,gateway:'https://pay.example.com',gatewayToken:'test-token',merchant:'123',merchantSecret:'test-secret',tron:'T'+'A'.repeat(33),arbitrum:'0x'+'a'.repeat(40),rate:'7'}
+const config={provider:'bepusdt',name:'Test shop',enabled:true,gateway:'https://pay.example.com',gatewayToken:'test-token',merchant:'123',merchantSecret:'test-secret',tron:'T'+'A'.repeat(33),arbitrum:'0x'+'a'.repeat(40),rate:'7'}
 async function setup(){const f=fixture();await saveSettings(f.env,config);f.sql.prepare('INSERT INTO products(sku,product_id,title,category,spec,cost,price,stock,published,updated) VALUES(10,20,?,?,?,?,?,?,1,?)').run('Item','Group','Size',700,1000,20,Date.now());return f}
 const gateway=async(url,opt)=>{assert.equal(url,config.gateway+'/api/v1/order/create-transaction');const b=JSON.parse(opt.body);assert.equal(b.signature,signature(b,config.gatewayToken));assert.ok(b.timeout<=300&&b.timeout>=120);return Response.json({status_code:200,data:{order_id:b.order_id,trade_id:'trade-'+b.order_id,fiat:'CNY',amount:b.amount,actual_amount:'1.428571',token:config.tron,payment_url:config.gateway+'/pay/'+b.order_id}})}
 async function order(env,send=gateway){const id=crypto.randomUUID(),key=token();const r=await api(req('/api/orders',{id,token:key,sku:10,cents:1000,chain:'usdt.trc20'}),env,send);assert.equal(r.status,201);return {id,key,...await result(r)}}
@@ -51,3 +52,75 @@ test('ambiguous supplier retry keeps downstream id and polls saved upstream id',
 test('catalog sync validates all pages before changing visibility',async()=>{const {env,sql}=await setup();const send=async url=>{const path=new URL(url).pathname;if(path.endsWith('ping'))return Response.json({ok:true,user_id:123,currency:'CNY'});if(path.endsWith('categories'))return Response.json({ok:true,categories:[]});return Response.json({ok:true,page:1,total:1,items:[]})};await assert.rejects(syncCatalog(env,send));assert.equal(sql.prepare('SELECT available FROM products WHERE sku=10').get().available,1)})
 test('catalog sync preserves manual hiding and price while cost changes',async()=>{const {env,sql}=await setup();sql.exec('UPDATE products SET published=0');const send=async url=>{const path=new URL(url).pathname;if(path.endsWith('ping'))return Response.json({ok:true,user_id:123,currency:'CNY'});if(path.endsWith('categories'))return Response.json({ok:true,categories:[]});return Response.json({ok:true,page:1,total:1,items:[{id:20,is_active:true,fulfillment_type:'auto',title:{'zh-CN':'Updated'},skus:[{id:10,is_active:true,price_amount:'8.00',stock_quantity:10}]}]})};await syncCatalog(env,send);const p=sql.prepare('SELECT * FROM products').get();assert.equal(p.cost,800);assert.equal(p.price,1000);assert.equal(p.published,0);assert.equal(p.title,'Updated')})
 test('cron expires orders and clears old sessions without making payments',async()=>{const {env,sql}=await setup();const o=await order(env);sql.prepare('UPDATE orders SET expires=0 WHERE id=?').run(o.id);await scheduled({cron:'* * * * *'},env,()=>{throw Error('no network expected')});assert.equal(sql.prepare('SELECT state FROM orders WHERE id=?').get(o.id).state,'expired')})
+
+const nowConfig={provider:'nowpayments',nowApiKey:'now-test-key',nowIpnSecret:'now-test-secret',nowTron:true,nowArbitrum:true}
+const {nowSignature,verifyNowSignature}=await import('./nowpayments.mjs')
+const nowGateway=async(url,opt)=>{
+ assert.equal(url,'https://api.nowpayments.io/v1/payment');assert.equal(opt.headers['x-api-key'],nowConfig.nowApiKey)
+ const b=JSON.parse(opt.body);assert.equal(b.price_currency,'cny');assert.equal(b.is_fixed_rate,true);assert.equal(b.ipn_callback_url,origin+'/api/payments/nowpayments')
+ return Response.json({payment_id:'1234567890',order_id:b.order_id,payment_status:'waiting',price_amount:b.price_amount,price_currency:'cny',pay_currency:b.pay_currency,pay_amount:'1.428571',pay_address:config.tron,expiration_estimate_date:new Date(Date.now()+600000).toISOString()})
+}
+async function nowSetup(){const f=await setup();await saveSettings(f.env,nowConfig);return f}
+function nowBody(o,patch={}){return {payment_id:1234567890,parent_payment_id:null,order_id:o.id,payment_status:'finished',price_amount:10,price_currency:'cny',pay_currency:'usdttrc20',pay_amount:1.428571,actually_paid:1.428571,pay_address:config.tron,fee:{currency:'usdttrc20',depositFee:0},...patch}}
+const nowRequest=b=>req('/api/payments/nowpayments',b,{'x-nowpayments-sig':nowSignature(b,nowConfig.nowIpnSecret)})
+test('NOWPayments canonicalization covers nested fields and rejects missing signatures',()=>{
+ const body={z:1,a:{y:2,b:3}};const expected=createHmac('sha512','secret').update('{"a":{"b":3,"y":2},"z":1}').digest('hex')
+ assert.equal(nowSignature(body,'secret'),expected);verifyNowSignature(body,expected,'secret');assert.throws(()=>verifyNowSignature(body,'','secret'));assert.throws(()=>verifyNowSignature(body,expected,'wrong'))
+})
+test('NOWPayments creates a fixed-rate payment, uses returned quote expiry and hides secrets',async()=>{
+ const {env}=await nowSetup();const o=await order(env,nowGateway);assert.equal(o.provider,'nowpayments');assert.ok(o.expires-o.created>590000);assert.equal(o.payment_url,null);assert.equal(o.address,config.tron)
+ const s=redacted(await settings(env));assert.equal(s.nowApiKey,undefined);assert.equal(s.nowIpnSecret,undefined);assert.equal(s.hasNowApiKey,true)
+ await saveSettings(env,{nowApiKey:'',nowIpnSecret:''});assert.equal((await settings(env)).nowIpnSecret,nowConfig.nowIpnSecret)
+ assert.equal((await api(req('/api/payments/bepusdt',webhook(o)),env)).status,404)
+})
+test('NOWPayments rejects invalid signatures and mismatched references, currency, address and parent deposits',async()=>{
+ const {env,sql}=await nowSetup(),o=await order(env,nowGateway)
+ assert.equal((await api(req('/api/payments/nowpayments',nowBody(o)),env)).status,403)
+ for(const patch of [{payment_id:2},{price_amount:9},{price_currency:'usd'},{pay_currency:'usdcarb'},{pay_address:'wrong'},{parent_payment_id:9}]){
+  assert.equal((await api(nowRequest(nowBody(o,patch)),env)).status,409)
+  assert.equal(sql.prepare('SELECT state FROM orders WHERE id=?').get(o.id).state,'pending')
+ }
+})
+test('NOWPayments underpayment, overpayment, partial and intermediate states never deliver',async()=>{
+ for(const patch of [{actually_paid:1},{actually_paid:2},{pay_amount:1},{payment_status:'partially_paid'},{payment_status:'confirmed'},{payment_status:'confirming'},{payment_status:'sending'}]){
+  const {env,sql}=await nowSetup(),o=await order(env,nowGateway)
+  assert.equal((await api(nowRequest(nowBody(o,patch)),env)).status,200)
+  assert.equal(sql.prepare('SELECT tx FROM orders WHERE id=?').get(o.id).tx,null)
+  assert.equal(await fulfill(env,o.id,()=>{throw Error('must not purchase')}),false)
+ }
+})
+test('NOWPayments completed callback is idempotent and retains order-scoped credentials after rotation',async()=>{
+ const {env,sql}=await nowSetup(),o=await order(env,nowGateway);await saveSettings(env,{nowIpnSecret:'rotated-secret'})
+ for(let n=0;n<2;n++)assert.equal((await api(nowRequest(nowBody(o)),env)).status,200)
+ assert.equal(sql.prepare('SELECT state,tx FROM orders WHERE id=?').get(o.id).state,'paid')
+ assert.equal((await api(nowRequest(nowBody(o,{payment_status:'expired'})),env)).status,200)
+ assert.equal(sql.prepare('SELECT state FROM orders WHERE id=?').get(o.id).state,'paid')
+})
+test('NOWPayments missing IPN is reconciled by authenticated status polling',async()=>{
+ const {env,sql}=await nowSetup(),o=await order(env,nowGateway)
+ await scheduled({cron:'* * * * *'},env,async(url,opt)=>{
+  if(url==='https://api.nowpayments.io/v1/payment/1234567890'){assert.equal(opt.headers['x-api-key'],nowConfig.nowApiKey);return Response.json(nowBody(o))}
+  return Response.json({ok:false,error_code:'insufficient_balance'})
+ })
+ assert.equal(sql.prepare('SELECT tx FROM orders WHERE id=?').get(o.id).tx,'nowpayments:1234567890')
+})
+test('NOWPayments late settlement is held and ambiguous creation never makes a second payment',async()=>{
+ const {env,sql}=await nowSetup(),o=await order(env,nowGateway)
+ sql.prepare('UPDATE orders SET expires=0 WHERE id=?').run(o.id)
+ await api(nowRequest(nowBody(o)),env);assert.equal(sql.prepare('SELECT state FROM orders WHERE id=?').get(o.id).state,'review')
+ const id=crypto.randomUUID(),key=token(),b={id,token:key,sku:10,cents:1000,chain:'usdt.trc20'};let calls=0
+ assert.equal((await api(req('/api/orders',b),env,()=>{calls++;throw Error('timeout')})).status,502)
+ assert.equal((await api(req('/api/orders',b),env,()=>{calls++;throw Error('must not retry')})).status,200);assert.equal(calls,1)
+})
+test('batch markup is authenticated, rounded up in cents, and excludes stale or missing stock',async()=>{
+ const {env,sql}=await setup();sql.exec('UPDATE products SET cost=701,stock=1,published=0')
+ const b={skus:[10],markup:25,published:true}
+ assert.equal((await api(req('/api/admin/products/batch',b),env)).status,401)
+ const login=await api(req('/api/admin/login',{password:'Test-password-Strong-2026'}),env),cookie=login.headers.get('set-cookie').split(';')[0]
+ assert.equal((await api(req('/api/admin/products/batch',b,{cookie,origin:'https://evil.example'}),env)).status,403)
+ const data=await result(await api(req('/api/admin/products/batch',b,{cookie}),env));assert.equal(data.updated,1)
+ assert.deepEqual({...sql.prepare('SELECT price,published FROM products').get()},{price:877,published:1})
+ sql.exec('UPDATE products SET stock=0,price=1000,published=0')
+ assert.equal((await result(await api(req('/api/admin/products/batch',b,{cookie}),env))).updated,0)
+ assert.equal((await api(req('/api/admin/products/batch',{...b,markup:-1},{cookie}),env)).status,400)
+})

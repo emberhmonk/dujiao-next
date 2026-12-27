@@ -8,46 +8,46 @@
 - 后台：https://dujiao.chion-shop.workers.dev/admin
 - 健康检查：https://dujiao.chion-shop.workers.dev/api/health
 
-本版本专注商品、加密货币付款、采购和自动交付，使用独立 D1 数据库；不是将 Go 管理后台全部功能直接搬到 Workers。未迁移会员、钱包、退款、优惠券、Telegram 或人工表单商品。当前每单一个自动发货 SKU、一件商品。退款须在实际网关/钱包与上游处理，后台不提供虚假的退款按钮。
+本版本只保留商品、支付、订单、上游采购和后台配置。前台复用仓库原版 Classic 的 `ProductCard.vue`、主题与语言包；后台是适配 Workers 的精简管理页，不是完整 Go 后台。上游导入改变商品名称、分类、图片、价格和库存，不会改变页面布局。新库没有演示商品，不冒充真实库存。
 
-## 首次配置
+## 后台配置
 
-1. 用单独提供的初始密码登录后台，在「账户安全」修改密码。没有默认公开密码。
-2. 「接入配置」填写 haiwhao 商户 ID、密钥，保存后测试上游。商户余额用于真实采购。
-3. 「商品管理」同步商品，检查售价并选择上架。新商品不会自动发布；售价不可低于当前拿货价。已有手动售价和上下架选择在后续同步中保留。超过 30 分钟未成功同步的商品不允许购买。
-4. 填写已有 BEpusdt 服务的 HTTPS 地址、API Token 和自己的固定收款地址，可用 TRON USDT / Arbitrum One USDC。网关须支持选中网络并启用 classic 精确匹配。没有网关服务时，只有商城部署完成，尚不能真实收款。
-5. 准备好商品后开启收款，在正式对外宣传前完成小额支付、采购、交付测试。默认停止收款，未配置凭证不会展示演示商品或创建假支付。
+1. 使用已交付的管理员密码登录 `/admin`，可在「账户安全」改密。
+2. 「接入配置」填 haiwhao 商户 ID、商户密钥，保存后测试连接。
+3. 「商品管理」同步商品，输入加价百分比，点击「应用加价并上架」。按当前筛选作用于有效、有库存的商品，确认框显示数量；售价按拿货价计算并向上取整到分。也可逐个修改售价、取消上架。
+4. 注册 NOWPayments，在其后台设置收款钱包，生成 API Key 和 IPN Secret。商城「接入配置」填写两项，选择 USDT TRC20 / USDC Arbitrum，保存后测试连接。IPN URL 为 `https://dujiao.chion-shop.workers.dev/api/payments/nowpayments`。
+5. 填好凭证前保持关闭下单。启用后先进行一笔真实小额付款，核对自动采购和卡密交付，再对外营业。连接测试不能代替真实交易。
 
-支付通知地址是 `https://商城域名/api/payments/bepusdt`。浏览器回跳不会发货；服务端校验签名、法币金额、精确币额、地址、交易号和交易哈希。每单 5 分钟，过期后才收到的通知转为人工核查，避免猜测链上付款时间。后台「核实到账并重试发货」仅接受已经存在合法回调交易记录的订单，会留下审计记录。
+NOWPayments 通过官方 `/v1/payment` 建立独立订单，按 CNY 报价，固定汇率；买家在本站订单页查看网关返回的网络、地址、金额、二维码和报价截止时间。报价期限来自 `expiration_estimate_date`，不是旧 BEpusdt 的五分钟。固定地址、随机尾数和 Binance 最高价不适用于此接入。退款和异常付款需在 NOWPayments 人工处理。本商城不代持或发送私钥。
 
-默认汇率留空使用网关配置，也可设置固定 CNY 汇率。金额分配沿用 BEpusdt，不实现额外的随机尾数上限 0.3 或币安当日最高价。当前只提供加密货币，未开通微信、支付宝收款。
+回调按官方规则递归排序、HMAC-SHA512 验签，并校验支付 ID、商户订单号、币种、地址、人民币金额和实付金额。只接受原始支付的 `finished` 完成状态；不足额、超额、重复充值、错币及过期结算不会自动发货。订单独立保存加密凭证快照，改密钥不影响旧订单核验；重复回调不会重复采购。每分钟对三笔未结算订单补查官方支付状态，最长七天。BEpusdt 仅保留旧单兼容代码，新后台不要求部署它。
 
-上游采购使用稳定的 `downstream_order_no`，重试不生成新单号。拿货价变化、余额不足、缺货等会在订单中显示；已取得上游订单号后仅轮询该订单。每分钟最多处理三笔到期任务；每十分钟同步商品，最多 2000 个商品 / 5000 个有效规格，超过限额拒绝覆盖旧快照。积压可通过后台查看，较大业务量应改为 Queues/Workflows。
+上游采购使用稳定的 `downstream_order_no`，重试不生成新单号。拿货价变化、余额不足、缺货等会在后台订单中显示；已取得上游订单号后只查询该单。每分钟最多处理三笔采购任务，每十分钟同步商品，最多 2000 个商品 / 5000 个有效规格。较大业务量需另行扩容。
 
-订单查询密钥保存在买家浏览器，订单页可复制私密恢复链接。卡密和商户凭证使用 APP_KEY 加密保存在 D1。日志不记录密码、凭证或卡密。请备份 APP_KEY，**不要重新生成**；否则历史加密数据无法解密。
+订单访问密钥保存在买家浏览器；订单页可复制私密恢复链接。卡密、API Key、IPN Secret 和商户凭证使用 APP_KEY 加密保存在 D1。请保管 APP_KEY，更新时不要重新生成，否则旧数据无法解密。
 
 ## 开发与部署
 
-使用现有 pnpm 10.34.3、Node.js 24 和锁定的 Wrangler 4.177.0。运行时兼容日期固定为 2026-12-17，与该版本携带的 workerd 对齐。
+使用 Node.js 24、pnpm 10.34.3 和锁定的 Wrangler。先安装两个目录的现有依赖，不提交构建产物：
 
 ```bash
-cd edge-shop
-pnpm install --frozen-lockfile
-pnpm test
-pnpm live:runtime
-# 部署另一账户时，先创建独立 D1，并修改 live.toml 的 database_id。
-pnpm live:db
-# 首次部署前，通过受保护输入配置两个 Worker Secrets：
-pnpm exec wrangler secret put APP_KEY --config live.toml
-pnpm exec wrangler secret put ADMIN_PASSWORD_HASH --config live.toml
-pnpm live:deploy
+cd frontend/user
+corepack pnpm install --frozen-lockfile
+corepack pnpm test
+corepack pnpm build
+cd ../../edge-shop
+corepack pnpm install --frozen-lockfile
+corepack pnpm test
+corepack pnpm live:runtime
+corepack pnpm live:db
+corepack pnpm live:deploy
 ```
 
-APP_KEY 为 32 字节随机值的 Base64；ADMIN_PASSWORD_HASH 使用 `live/security.mjs` 的 `passwordHash()` 格式。两者不写入源码。初始密码及加密密钥应在私密环境生成与保管；后台改密后使用 D1 中的新密码散列，初始散列失效。部署更新须保留现有 Secrets 和数据库。
+`live:ui` 复用 `frontend/user` 的依赖构建 `edge.html`，产物写入忽略目录 `.ui-build` 并打包到 Worker，不需要额外前端服务器。原版完整 Vue / Go 构建入口不受影响。部署需应用 `001_initial.sql` 和 `002_nowpayments.sql`，并保留 `APP_KEY`、`ADMIN_PASSWORD_HASH` Secrets 及现有 D1。首次部署的密钥通过 `wrangler secret put` 受保护输入；不要写入源码。
 
-`pnpm live:runtime` 在本地真实 Workers runtime 中校验路由、D1、加密配置、会话与登录，不连接真实支付或供应商。业务测试覆盖回调重放、错额、晚付、幂等采购、卡密权限与不完整商品同步。部署后还需验证实际站点登录与小额真实交易，不能把模拟测试视为真实收款完成。
+本地测试使用模拟网关和供应商，覆盖错额、签名、重放、过期、漏回调补查、凭证轮换、采购幂等、权限、批量加价和商品同步。没有 API Key 时不能证明真实收款已可用。
 
-接口依据用户提供的 haiwhao 协议文档，以及 [BEpusdt API](https://github.com/v03413/BEpusdt/blob/main/docs/api/api.md)。Cloudflare 的 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/) 用于原子保存商品快照，条件 UPDATE 用于支付状态转换与采购任务领取。
+依据用户提供的 haiwhao 协议、[NOWPayments API](https://nowpayments.zendesk.com/hc/en-us/articles/21345824322717-API-and-endpoint-description)、[IPN 规范](https://nowpayments.zendesk.com/hc/en-us/articles/21395546303389-IPN-and-how-to-setup) 和[报价期限说明](https://nowpayments.zendesk.com/hc/en-us/articles/18393446018461-Invoices-and-payments)实现。
 
 ---
 
@@ -82,7 +82,7 @@ wrangler.toml 内全零的数据库 ID 仅供本地测试。未配置远端数�
 
 ## Chion Vue 商城
 
-线上使用原版 Vue 用户端的 Chion 构建。默认 wrangler.toml 仅用于旧版模拟测试。以下命令从仓库根目录开始，使用 pnpm 10.34.3 和 Node 24。
+旧 preview 环境使用 Vue 用户端的 Chion 构建，与上面的生产 Worker 独立。默认 wrangler.toml 仅用于旧版模拟测试。以下命令从仓库根目录开始，使用 pnpm 10.34.3 和 Node 24。
 
 ```sh
 cd frontend/user

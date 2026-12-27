@@ -10,8 +10,8 @@ const modules=readdirSync(dir).filter(f=>f==='entry.js'||/\.(html|css|txt)$/.tes
 modules.sort((a,b)=>a.type==='ESModule'?-1:b.type==='ESModule'?1:0)
 const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:"dujiao",modules,modulesRoot:dir,compatibilityDate:'2026-12-17',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{APP_KEY:Buffer.alloc(32,11).toString('base64'),ADMIN_PASSWORD_HASH:passwordHash('Runtime-Test-Password-2026')}}]}))
 try{
- const db=await mf.getD1Database('DB');const schema=readFileSync(new URL('./migrations/001_initial.sql',import.meta.url),'utf8');await db.batch(schema.split(';').filter(x=>x.trim()).map(x=>db.prepare(x)))
- for(const path of ['/','/admin','/orders','/assets/client.js','/assets/style.css','/api/health']){const r=await mf.dispatchFetch('https://shop.example.com'+path);assert.equal(r.status,200,path);assert.equal(r.headers.get('x-frame-options'),'DENY')}
+ const db=await mf.getD1Database('DB');const schema=['001_initial.sql','002_nowpayments.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');await db.batch(schema.split(';').filter(x=>x.trim()).map(x=>db.prepare(x)))
+ for(const path of ['/','/admin','/orders','/api/health']){const r=await mf.dispatchFetch('https://shop.example.com'+path);assert.equal(r.status,200,path);assert.equal(r.headers.get('x-frame-options'),'DENY')}
  assert.equal((await mf.dispatchFetch('https://shop.example.com/api/missing')).status,404)
  assert.equal((await mf.dispatchFetch('https://shop.example.com/api/admin/settings')).status,401)
  const post=(path,data,cookie)=>mf.dispatchFetch('https://shop.example.com'+path,{method:'POST',headers:{origin:'https://shop.example.com','content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(data)})
