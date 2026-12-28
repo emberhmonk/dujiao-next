@@ -18,7 +18,7 @@ export const useAppStore = defineStore('app', () => {
     const serverTimeOffset = ref(0)
     const siteIconHref = computed(() => {
         const siteIcon = String(config.value?.brand?.site_icon || '').trim()
-        return siteIcon ? getImageUrl(siteIcon) : '/dj.svg'
+        return siteIcon ? getImageUrl(siteIcon) : (import.meta.env.VITE_EDGE === 'true' ? '/chion.svg' : '/dj.svg')
     })
     const isResellerTenant = computed(() => {
         return String(config.value?.tenant?.mode || '').trim().toLowerCase() === 'reseller'
@@ -81,6 +81,13 @@ export const useAppStore = defineStore('app', () => {
             const requestTime = Date.now()
             const response = await configAPI.get()
             config.value = response.data.data
+            if (import.meta.env.VITE_EDGE === 'true') {
+                config.value = {
+                    ...config.value,
+                    brand: { ...config.value?.brand, site_name: 'Chion', site_logo: '', site_icon: '/chion.svg' },
+                    seo: { ...config.value?.seo, title: { 'zh-CN': 'Chion', 'zh-TW': 'Chion', 'en-US': 'Chion' } },
+                }
+            }
             // 站点默认主题：用户没手动切换过时按站长配置生效，切换过则保留用户选择
             initTheme(config.value?.default_theme)
             // 计算服务器与客户端的时间偏移量

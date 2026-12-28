@@ -11,6 +11,7 @@ import { initTemplateOverride } from './templates/registry'
 // 预览用：?template=vault 持久化激活模板（站长正式切换走站点配置）
 initTemplateOverride()
 
+if (import.meta.env.VITE_EDGE !== 'true') {
 const brandLog = (globalThis as any).console?.log?.bind(console)
 brandLog?.(
   '%c Dujiao-Next %c Digital Commerce Platform ',
@@ -18,6 +19,7 @@ brandLog?.(
   'background:#1d1d1f;color:#f5f5f7;padding:4px 8px;border-radius:0 4px 4px 0;',
 )
 brandLog?.('%cGitHub → https://github.com/dujiao-next', 'color:#6e6e73;')
+}
 
 const app = createApp(App)
 const head = createHead()
