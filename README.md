@@ -297,7 +297,9 @@ tail -n 40 /var/log/chion-install.log
 商城域名拒绝管理端路由，后台域名的 `/` 跳转到 `/admin/`。
 
 脚本复用已有 `.env` 中的管理员密码和加密密钥，冲突域名会停止安装。
-如果没有交换空间，会创建 2 GiB swap 用于构建。构建在 systemd 后台服务中
+如果没有交换空间，会创建 2 GiB swap 用于构建。Docker 前端构建默认设置
+`FRONTEND_HEAP_MB=2048`，避免小内存主机上 Node 默认堆上限导致编译中止；
+该参数仅用于构建阶段，不影响运行中的商城。构建在 systemd 后台服务中
 执行，关闭浏览器控制台不会中断；日志出现错误时应先排查，不要重建密钥或删数据卷。
 `docker compose -f compose.yml -f compose.vps.yml ps` 可查看服务健康状态。
 初始管理员用户名、密码保存在服务器本地 `.env`，不要将该文件发到聊天或提交到 Git。
