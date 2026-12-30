@@ -1,4 +1,5 @@
 import { computed, type Component } from 'vue'
+import i18n from '../i18n'
 import { Bell, Home, Info, LayoutGrid, Newspaper } from 'lucide-vue-next'
 import { useAppStore } from '../stores/app'
 import { useNavConfig } from './useNavConfig'
@@ -44,7 +45,7 @@ export const useFooterConfig = (options: UseFooterConfigOptions = {}) => {
 
   const brandSiteName = computed(() => {
     const siteName = config.value?.brand?.site_name
-    return typeof siteName === 'string' && siteName.trim() ? siteName.trim() : ((import.meta.env.VITE_EDGE === 'true' || import.meta.env.VITE_CHION === 'true') ? 'Chion' : 'Dujiao-Next')
+    return typeof siteName === 'string' && siteName.trim() ? siteName.trim() : ((import.meta.env.VITE_EDGE === 'true' || import.meta.env.VITE_CHION === 'true') ? i18n.global.t('common.brandedSiteName') : 'Dujiao-Next')
   })
 
   const brandInitial = computed(() => Array.from(brandSiteName.value)[0]?.toUpperCase() || 'D')

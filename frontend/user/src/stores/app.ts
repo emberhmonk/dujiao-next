@@ -5,7 +5,7 @@ import { applyCustomScripts } from '../utils/customScripts'
 import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
 import { initTheme } from '../utils/theme'
-import { detectLocale, setI18nLocale } from '../i18n'
+import i18n, { detectLocale, setI18nLocale } from '../i18n'
 import { useHead } from '@unhead/vue'
 
 export const useAppStore = defineStore('app', () => {
@@ -82,10 +82,11 @@ export const useAppStore = defineStore('app', () => {
             const response = await configAPI.get()
             config.value = response.data.data
             if ((import.meta.env.VITE_EDGE === 'true' || import.meta.env.VITE_CHION === 'true')) {
+                const siteName = i18n.global.t('common.brandedSiteName')
                 config.value = {
                     ...config.value,
-                    brand: { ...config.value?.brand, site_name: 'Chion', site_logo: '', site_icon: '/chion.svg' },
-                    seo: { ...config.value?.seo, title: { 'zh-CN': 'Chion', 'zh-TW': 'Chion', 'en-US': 'Chion' } },
+                    brand: { ...config.value?.brand, site_name: siteName, site_logo: '', site_icon: '/chion.svg' },
+                    seo: { ...config.value?.seo, title: { 'zh-CN': siteName, 'zh-TW': siteName, 'en-US': siteName } },
                 }
             }
             // 站点默认主题：用户没手动切换过时按站长配置生效，切换过则保留用户选择

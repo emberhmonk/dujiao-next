@@ -1,6 +1,7 @@
 {
   "common": {
     "siteName": "Dujiao-Next",
+    "brandedSiteName": "轶商城",
     "loading": "Loading...",
     "error": "Error",
     "success": "Success",
