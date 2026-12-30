@@ -1,0 +1,32 @@
+(common) {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$SHOP_DOMAIN} {
+	import common
+	@admin path /admin /admin/* /api/v1/admin /api/v1/admin/*
+	handle @admin {
+		respond 404
+	}
+	handle {
+		reverse_proxy app:8080
+	}
+}
+
+{$ADMIN_DOMAIN} {
+	import common
+	header X-Robots-Tag "noindex, nofollow"
+	redir / /admin/ 302
+	@admin path /admin /admin/* /api/v1/admin /api/v1/admin/* /api/v1/public/* /uploads/*
+	handle @admin {
+		reverse_proxy app:8080
+	}
+	handle {
+		respond 404
+	}
+}

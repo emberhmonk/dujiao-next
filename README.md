@@ -282,6 +282,26 @@ gateways and the like) outside it.
 
 - https://dujiao-next.com
 
+## VPS：完整原版前后台、独立域名
+
+Ubuntu 24.04 安装 Docker、Compose v2 和 Buildx 后，在本仓库目录运行：
+
+```bash
+bash scripts/start-vps.sh shop.example.com admin.example.com
+tail -n 40 /var/log/chion-install.log
+```
+
+两个域名的 A 记录应先指向 VPS，80/443 端口须可从公网访问。脚本使用
+`compose.yml` 加 `compose.vps.yml`，运行完整 Go 后端和原版 Vue 前后台，
+前台保留 Chion 品牌；不启用 Cloudflare 的功能适配版。
+商城域名拒绝管理端路由，后台域名的 `/` 跳转到 `/admin/`。
+
+脚本复用已有 `.env` 中的管理员密码和加密密钥，冲突域名会停止安装。
+如果没有交换空间，会创建 2 GiB swap 用于构建。构建在 systemd 后台服务中
+执行，关闭浏览器控制台不会中断；日志出现错误时应先排查，不要重建密钥或删数据卷。
+`docker compose -f compose.yml -f compose.vps.yml ps` 可查看服务健康状态。
+初始管理员用户名、密码保存在服务器本地 `.env`，不要将该文件发到聊天或提交到 Git。
+
 ## Cloudflare 无服务器部署
 
 本仓库另提供 `edge-shop/live/`，将商品、后台配置、NOWPayments 付款及 haiwhao 自动交付部署到 Workers + D1，无需 VPS。使用独立数据库；功能范围、验证方式和首次配置见 [Cloudflare 部署说明](edge-shop/README.md)。它不直接运行下面的 Go / Redis / Docker 部署，也不包含 Go 版的全部功能。

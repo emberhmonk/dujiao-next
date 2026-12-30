@@ -24,3 +24,6 @@ internal/web/dist/
 skills-lock.json
 .env.*
 !.env.example
+
+# Local VPS installer lock
+.vps-install.lock
