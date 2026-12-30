@@ -22,6 +22,11 @@ RUN cd user  && pnpm install --frozen-lockfile
 COPY frontend/admin ./admin
 COPY frontend/user  ./user
 
+# Small VPS hosts otherwise give Node too little heap for vue-tsc.
+# The VPS installer provisions swap; this setting affects only the build stage.
+ARG FRONTEND_HEAP_MB=2048
+ENV NODE_OPTIONS="--max-old-space-size=${FRONTEND_HEAP_MB}"
+
 # admin 走 fullstack 模式：注入 __DJ_ADMIN_BASE__ 占位符，
 # 后端启动时按 web.admin_path 替换，使同一份产物能挂到任意自定义前缀。
 RUN cd admin && pnpm run build:fullstack
