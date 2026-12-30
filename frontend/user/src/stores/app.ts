@@ -18,7 +18,7 @@ export const useAppStore = defineStore('app', () => {
     const serverTimeOffset = ref(0)
     const siteIconHref = computed(() => {
         const siteIcon = String(config.value?.brand?.site_icon || '').trim()
-        return siteIcon ? getImageUrl(siteIcon) : (import.meta.env.VITE_EDGE === 'true' ? '/chion.svg' : '/dj.svg')
+        return siteIcon ? getImageUrl(siteIcon) : ((import.meta.env.VITE_EDGE === 'true' || import.meta.env.VITE_CHION === 'true') ? '/chion.svg' : '/dj.svg')
     })
     const isResellerTenant = computed(() => {
         return String(config.value?.tenant?.mode || '').trim().toLowerCase() === 'reseller'
@@ -81,7 +81,7 @@ export const useAppStore = defineStore('app', () => {
             const requestTime = Date.now()
             const response = await configAPI.get()
             config.value = response.data.data
-            if (import.meta.env.VITE_EDGE === 'true') {
+            if ((import.meta.env.VITE_EDGE === 'true' || import.meta.env.VITE_CHION === 'true')) {
                 config.value = {
                     ...config.value,
                     brand: { ...config.value?.brand, site_name: 'Chion', site_logo: '', site_icon: '/chion.svg' },

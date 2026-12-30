@@ -1,0 +1,13 @@
+# Use with compose.yml. The original Go application serves both original SPAs.
+services:
+  app:
+    build:
+      args:
+        CHION_BRAND: "true"
+    environment:
+      CORS_ALLOWED_ORIGINS: https://${SHOP_DOMAIN},https://${ADMIN_DOMAIN:?Set ADMIN_DOMAIN}
+  caddy:
+    environment:
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?Set ADMIN_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile.vps:/etc/caddy/Caddyfile:ro

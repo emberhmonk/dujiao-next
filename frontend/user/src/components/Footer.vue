@@ -90,7 +90,7 @@
         class="border-t pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
         <div class="space-y-1 text-center md:text-left">
           <p>&copy; {{ currentYear }} {{ brandSiteName }}. {{ t('footer.rights') }}</p>
-          <p v-if="!isEdge" class="flex items-center justify-center gap-1 md:justify-start">
+          <p v-if="!isChion" class="flex items-center justify-center gap-1 md:justify-start">
             <a
               href="https://github.com/dujiao-next"
               target="_blank"
@@ -128,6 +128,7 @@
 
 <script setup lang="ts">
 const isEdge = import.meta.env.VITE_EDGE === 'true'
+const isChion = isEdge || import.meta.env.VITE_CHION === 'true'
 import { useI18n } from 'vue-i18n'
 import { Mail, Headphones } from 'lucide-vue-next'
 import { useFooterConfig } from '../composables/useFooterConfig'

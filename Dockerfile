@@ -25,7 +25,8 @@ COPY frontend/user  ./user
 # admin 走 fullstack 模式：注入 __DJ_ADMIN_BASE__ 占位符，
 # 后端启动时按 web.admin_path 替换，使同一份产物能挂到任意自定义前缀。
 RUN cd admin && pnpm run build:fullstack
-RUN cd user  && pnpm run build
+ARG CHION_BRAND=false
+RUN cd user && VITE_CHION=$CHION_BRAND pnpm run build
 
 # ---- 阶段 2：构建内嵌前端的 Go 二进制 ----
 # 版本必须 >= go.mod 的 go 指令，官方镜像默认 GOTOOLCHAIN=local 不会自动拉取更高工具链。
