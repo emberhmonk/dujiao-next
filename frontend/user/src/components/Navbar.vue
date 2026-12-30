@@ -253,7 +253,7 @@ const cartCount = computed(() => cartStore.totalItems)
 
 const brandSiteName = computed(() => {
   const text = String(appStore.config?.brand?.site_name || '').trim()
-  return text !== '' ? text : ((isEdge || import.meta.env.VITE_CHION === 'true') ? 'Chion' : 'Dujiao-Next')
+  return text !== '' ? text : ((isEdge || import.meta.env.VITE_CHION === 'true') ? t('common.brandedSiteName') : 'Dujiao-Next')
 })
 
 const brandLogo = computed(() => {
