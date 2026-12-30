@@ -28,8 +28,10 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - proxy
-      - backend
+      # Start app on its own address so it cannot claim Caddy's trusted IP.
+      proxy:
+        ipv4_address: 172.29.80.3
+      backend: {}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       interval: 30s
